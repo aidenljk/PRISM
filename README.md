@@ -5,14 +5,18 @@ Papers, reference implementations and benchmarks for two light transport methods
 
 | | Paper | Reference code |
 | --- | --- | --- |
-| **Wavelength reconnection** | [`papers/reconnection`](papers/reconnection) ([PDF](papers/reconnection/main.pdf)) | [`reference/recon_ref.cpp`](reference/recon_ref.cpp) |
+| **PRISM: Path Reconnection via Inter-Spectral Mapping** (wavelength reconnection) | [`papers/reconnection`](papers/reconnection) ([PDF](papers/reconnection/main.pdf)) | [`reference/recon_ref.cpp`](reference/recon_ref.cpp) |
 | **Tile-local adaptive estimator selection** | [`papers/adaptive`](papers/adaptive) ([PDF](papers/adaptive/main.pdf)) | [`reference/adaptive_ref.cpp`](reference/adaptive_ref.cpp) |
 
-**Wavelength reconnection.** Hero wavelength spectral sampling loses all but one wavelength of a path at a
+**PRISM (wavelength reconnection).** Hero wavelength spectral sampling loses all but one wavelength of a path at a
 dispersive refraction. For a camera path whose first scattering vertex lies behind a dispersive interface, the
 other wavelengths are reconnected to that vertex through their own refracted paths (Newton's method), weighted by
 the balance heuristic over the choice of the hero wavelength and splatted at their own film points. The estimator is
-unbiased, including near caustic folds, where a closure test decides between reconnection and the usual collapse.
+unbiased, including near caustic folds, where a closure test through a canonical anchor wavelength decides between
+reconnection and the usual collapse.
+
+The name is the method: a prism separates white light into its wavelengths, each on its own path; PRISM takes the
+separated paths of a wavelength packet and maps them back onto one, so that the packet can go on together.
 
 **Adaptive estimator selection.** An offline integrator that gives every 16x16 pixel tile the estimator that
 measures best for it (guided path tracing with photon-owned caustics, or a guided bidirectional estimator) and

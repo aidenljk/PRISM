@@ -1,10 +1,12 @@
 ### coast SPECTRALGI_RECONNECT=0 (60 s, 640x360, Adaptive consistent, water dispersion on)
-PROMO RENDER ab-coast-0 done in 61 s (noise 0.2480 relMSE 0.04086 MAPE 0.1119)
+PROMO RENDER ab2-coast-0 done in 61 s (noise 0.2480 relMSE 0.03453 MAPE 0.1086)
 ### coast SPECTRALGI_RECONNECT=1 (60 s, 640x360, Adaptive consistent, water dispersion on)
-PROMO RENDER ab-coast-1 done in 61 s (noise 0.1794 relMSE 0.02314 MAPE 0.0921)
-[SpectralGI] adaptive: 85.31% of the path-traced samples reconnected - wavelength reconnection in 920 of 920 tiles
+[SpectralGI] render ab2-coast-1: 289 samples, 30 s, noise 0.2839 relMSE 0.0446 MAPE 0.1396 RMSE 0.1802 | tile-local: 289 image iterations (measuring ones excluded); tiles bidirectional 0 / path traced
+PROMO RENDER ab2-coast-1 done in 61 s (noise 0.1794 relMSE 0.01837 MAPE 0.0907)
+[SpectralGI] adaptive: 85.35% of the path-traced samples reconnected - wavelength reconnection in 920 of 920 tiles
 ### lake SPECTRALGI_RECONNECT=0 (60 s, 640x360, Adaptive consistent, water dispersion on)
-PROMO RENDER ab-lake-0 done in 61 s (noise 0.1263 relMSE 0.01393 MAPE 0.0444)
+PROMO RENDER ab2-lake-0 done in 61 s (noise 0.1197 relMSE 0.01390 MAPE 0.0424)
 ### lake SPECTRALGI_RECONNECT=1 (60 s, 640x360, Adaptive consistent, water dispersion on)
-PROMO RENDER ab-lake-1 done in 61 s (noise 0.1104 relMSE 0.005069 MAPE 0.0421)
+[SpectralGI] render ab2-lake-1: 287 samples, 30 s, noise 0.1526 relMSE 0.00947 MAPE 0.0578 RMSE 0.1139 | tile-local: 287 image iterations (measuring ones excluded); tiles bidirectional 0 / path traced
+PROMO RENDER ab2-lake-1 done in 61 s (noise 0.1075 relMSE 0.006281 MAPE 0.0416)
 [SpectralGI] adaptive: 6.00% of the path-traced samples reconnected - wavelength reconnection in 920 of 920 tiles

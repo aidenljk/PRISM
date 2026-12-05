@@ -13,9 +13,10 @@
 \newtheorem{remark}[theorem]{Remark}
 \newcommand{\R}{\mathbb{R}}
 \newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
 \newcommand{\dd}{\,\mathrm{d}}
 \newcommand{\lam}{\lambda}
-\title{Wavelength Reconnection:\\ Keeping Hero Wavelength Packets Through Dispersive Refraction}
+\title{PRISM: Path Reconnection via Inter-Spectral Mapping}
 \author{Logic\thanks{SpectralGI project, \url{https://github.com/aidenljk/SpectralGI}. Reference code and data:
 \url{https://github.com/aidenljk/PRISM}.}}
 \date{December 2026}
@@ -25,16 +26,17 @@
 \begin{abstract}
 Hero wavelength spectral sampling carries several wavelengths along one light path and loses all but one of them at
 the first dispersive refraction, where their directions part. Behind a water surface or a pane of glass every pixel
-then receives a single wavelength per sample, and colour noise dominates the image. We observe that a camera path whose
-first non-specular vertex $x_1$ lies behind a dispersive interface can be completed for the other wavelengths: each of
-them has its own refracted path from the camera to the same $x_1$, seen from a slightly different film point. We find
+then receives a single wavelength per sample, and colour noise dominates the image. We present PRISM, path
+reconnection via inter-spectral mapping. A camera path whose first non-specular vertex $x_1$ lies behind a dispersive
+interface can be completed for the other wavelengths: each of them has its own refracted path from the camera to the
+same $x_1$, seen from a slightly different film point. We find
 these paths with Newton's method, weight them by the balance heuristic over the choice of the hero wavelength, and
 splat every wavelength at its own film point; behind $x_1$ all wavelengths share one path again. We prove that the
 estimator is unbiased, including at fold caustics of the interface, where a closure test decides between reconnection
 and the usual collapse as a property of the path family rather than of the sample, and with visibility resolved after
 the sample. A reference implementation on a canonical scene reproduces the theory (variance ratio $4.3$ for four
-wavelengths, standardised errors of unit variance), and a production GPU path tracer reduces the error of two
-game scenes with water seen from above by factors of $1.8$ and $2.7$ at equal time.
+wavelengths, standardised errors of unit variance), and a production GPU path tracer reduces the relative
+mean squared error of two game scenes with water seen from above by factors of $1.9$ and $2.2$ at equal time.
 \end{abstract}
 
 \section{Introduction}
@@ -52,7 +54,8 @@ estimator pays the full price of single-wavelength sampling. In a path tracer fo
 oceans fill a large part of many views, we measured that water dispersion tripled the error of such images at equal
 time, and all of the increase was colour noise.
 
-This paper restores the packet. Let the camera ray refract at a surface point $s_0$ and reach its first scattering
+This paper restores the packet. We call the method PRISM, for path reconnection via inter-spectral mapping, and its
+central operation wavelength reconnection. Let the camera ray refract at a surface point $s_0$ and reach its first scattering
 vertex $x_1$, a point of an opaque surface or a collision in the medium behind the interface. For another wavelength
 $\lam_k$ of the packet there is, generically, exactly one nearby surface point $s_k$ whose refracted ray for $\lam_k$
 passes through the same $x_1$. The camera sees $s_k$ at a film point $p_k$ that differs from the hero's. We
@@ -63,8 +66,8 @@ questions have to be answered for a correct estimator:
 with its own density. We derive the balance-heuristic weight and show that the normalising sum is the same for all
 wavelengths of a packet (Section~\ref{sec:estimator}).
 \item \emph{Several roots.} At caustic folds of the interface a point $x_1$ is seen through several surface points,
-and Newton's method started from different members may pair them differently. A closure test over all ordered pairs
-of wavelengths makes the decision ``reconnect or collapse'' a function of the set of paths, which is what
+and Newton's method started from different members may pair them differently. A closure test through a canonical anchor wavelength
+makes the decision ``reconnect or collapse'' a function of the set of paths, which is what
 unbiasedness requires (Section~\ref{sec:closure}).
 \item \emph{Film.} Every wavelength lands on its own film point, so its contribution is a splat, and the film
 sampling density, which may vary from pixel to pixel in an adaptive renderer, enters the weights
@@ -77,11 +80,16 @@ implementation and the production renderer.
 
 \section{Related work}
 \paragraph{Spectral sampling.} HWSS \cite{Wilkie14} is the standard technique of spectral production renderers; it
-terminates secondary wavelengths at wavelength-dependent events. Continuous MIS over the spectral domain and better
-wavelength distributions reduce noise away from dispersion but leave the collapse in place. Spectral gradient
-sampling \cite{Petitjean18} estimates differences between neighbouring wavelengths with shifted paths and
-reconstructs the spectrum by a screened Poisson solve; it shares the idea of shifting a path to another wavelength
-but works in the gradient domain and does not preserve the packet estimator.
+terminates secondary wavelengths at wavelength-dependent events, and so does a current reference renderer
+\cite{PBRT4}. The closest earlier work is spectral gradient sampling \cite{Petitjean18}. It also shifts a base path to
+other wavelengths, follows the shifted path through dispersive interfaces and reconnects it to the base path,
+accounts for the Jacobian of the shift, builds on HWSS and adapts the MIS weights of the shifted paths. It does so to
+estimate \emph{differences} between neighbouring wavelengths, from which the spectrum of a pixel is reconstructed by
+a screened Poisson solve. We do not claim the idea of a path shift in wavelength. What differs here is the
+construction and what it estimates: the first scattering vertex is held fixed and the specular prefix is solved
+again for each wavelength, so the wavelengths land on \emph{different film points} and are splatted; the result is an
+estimator of the primal image integral, with no gradient domain and no reconstruction step; and interfaces with
+several roots are handled by a closure test that keeps it unbiased.
 \paragraph{Specular manifolds.} Manifold exploration \cite{Jakob12}, manifold next event estimation \cite{Hanika15}
 and specular manifold sampling \cite{Zeltner20} solve for specular vertices between two given endpoints with Newton's
 method. Our solve is of the same kind, between the camera and $x_1$, with one important difference: the hero's path
@@ -190,12 +198,19 @@ If the interface does not disperse, all lanes coincide ($p_m=p_0$, $\rho_m=\rho_
 (\ref{eq:estimator}) is the HWSS estimator $\frac1C\sum_m F_j(\lam_m,x_1)/(p_\Lambda(\lam_m)\rho_0)$.
 \end{corollary}
 
-\begin{remark}[Variance]\label{rem:variance}
-If $F_j$ factors as $a(\lam)b(x_1)$ on the support of a packet and the lanes' densities agree, the estimate is
-$\frac{b}{\rho}\cdot\frac1C\sum_m a(\lam_m)/p_\Lambda(\lam_m)$: the spectral integral is estimated with $C$ stratified
-wavelengths instead of one. The collapse estimator is the same expression with $C=1$. The variance of the spectral
-factor therefore drops by at least the factor $C$ of independent samples and by more for smooth spectra, the gain of
-stratification. Section~\ref{sec:results} measures $4.3$ to $4.6$ for $C=4$.
+\begin{remark}[Variance of the spectral factor]\label{rem:variance}
+Suppose $F_j$ factors as $a(\lam)b(x_1)$ on the support of a packet and the lanes' densities agree. The estimate is
+then $\frac b\rho A_C(u)$ with $A_C(u)=\frac1C\sum_{m}g(u+m/C)$, $g=(a/p_\Lambda)\circ\Lambda$, and the collapse is
+the case $C=1$. With the Fourier series $g(u)=\sum_ka_ke^{2\pi iku}$, the sum over the $C$-th roots of unity
+removes every frequency that is not a multiple of $C$, $A_C(u)=\sum_\ell a_{\ell C}e^{2\pi i\ell Cu}$, and by
+Parseval
+\begin{equation}
+\Var(A_C)=\sum_{\ell\neq0}|a_{\ell C}|^2\ \leq\ \sum_{k\neq0}|a_k|^2=\Var(A_1).
+\end{equation}
+The packet never increases the variance of the spectral factor, and the gain depends on the spectrum: for a smooth
+$g$ with $|a_k|=O(|k|^{-r})$ the variance falls like $C^{-2r}$, far more than the factor $C$ of independent
+wavelengths, whereas a $g$ whose energy sits at multiples of $C$ gains nothing. There is no general bound of the
+form $\Var(A_C)\leq\Var(A_1)/C$. Section~\ref{sec:results} measures ratios of $4.3$ to $4.6$ for water and $C=4$.
 \end{remark}
 
 \section{Several roots: families and closure}\label{sec:closure}
@@ -206,27 +221,37 @@ started at the hero's root gives an answer, but not necessarily a symmetric one:
 search for the hero's wavelength may lead to a third point. Weights computed from such a pairing are wrong, because
 the set of hero choices that can produce a path is not the set the weights assume.
 
-\begin{definition}[Family, closure]
-Fix a packet and $x_1$. Let $N_j(s)$ denote the root for wavelength $\lam_j$ that the (deterministic) solver returns
-when started at the surface point $s$, if it converges. A tuple $(s_0,\dots,s_{C-1})$ of roots, $s_j$ a root for
-$\lam_j$, is a \emph{closed family} if $N_j(s_i)=s_j$ for all ordered pairs $i\neq j$.
+\begin{definition}[Solver map, anchor, family]
+Fix a packet and $x_1$. Let $N_j(s)$ denote the root for wavelength $\lam_j$ that the deterministic solver returns
+when started at the surface point $s$, if it converges; $N_j$ must depend on $j$, $s$ and $x_1$ only, in particular
+not on which lane is the hero. The \emph{anchor} $a$ is the lane of the smallest wavelength, a property of the
+packet. A tuple $(s_0,\dots,s_{C-1})$ of roots is an \emph{anchored family} with anchor root $r=s_a$ if
+$s_i=N_i(r)$ and $N_a(s_i)=r$ for all $i\neq a$.
 \end{definition}
-The implementation computes $s_k=N_k(s_0)$ for $k\geq1$ and then verifies the remaining ordered pairs: $C(C-1)=12$
-solves for $C=4$. If any solve fails or returns a different point, the sample is \emph{collapsed}: it contributes
-the ordinary hero-only estimate.
+A sample with hero lane $h$ and root $s$ computes $r=N_a(s)$, then $s_i=N_i(r)$ for $i\neq a$, and accepts if
+$N_a(s_i)=r$ for all $i\neq a$ and $s_h=s$: $2C-2$ solves, six for $C=4$ (the solve $N_a(s_h)$ is the first one).
+Otherwise the sample is \emph{collapsed}: it contributes the ordinary hero-only estimate. An earlier version tested
+every ordered pair, $N_j(s_i)=s_j$, with $C(C-1)$ solves; the anchored test accepts every family that test accepts
+($r=s_a$, $N_i(s_a)=s_i$, $N_a(s_i)=s_a$ are among its conditions) at half the cost.
 
 \begin{lemma}[The verdict is a property of the family]\label{lem:verdict}
-If the test accepts a sample whose hero root is $s_0$, producing $(s_0,\dots,s_{C-1})$, then for every $i$ a sample
-with the same packet and $x_1$ whose hero is lane $i$ with root $s_i$ is accepted and produces the same tuple.
-Consequently every path (a wavelength of a packet together with one of its roots) is either reconnected for every
-hero choice that can produce it, or collapsed for every one.
+If a sample with hero root $s_h$ is accepted with the family $(s_0,\dots,s_{C-1})$, then for every $i$ a sample with
+the same packet and $x_1$ whose hero is lane $i$ with root $s_i$ is accepted with the same family. A root that is
+rejected as a hero belongs to no accepted family. Consequently every path (a wavelength of a packet together with
+one of its roots) is either reconnected for every hero choice that can produce it, or collapsed for every one.
 \end{lemma}
 \begin{proof}
-Starting from $s_i$, the solver computes $N_j(s_i)$ for $j\neq i$, which equals $s_j$ by closure, and then verifies
-ordered pairs $(i',j)$ of the same tuple, all of which hold by assumption. Conversely, if the test rejects from
-$s_0$ it cannot accept from a member $s_i$ of a closed family containing $s_0$, since that family would have been
-found and accepted from $s_0$ as well.
+Started from $s_i$, the sample computes $N_a(s_i)=r$ by the accepted conditions, hence the same $s_k=N_k(r)$ for all
+$k$, since the maps are deterministic; the conditions $N_a(s_k)=r$ are the same statements about the same tuple, and
+its own root is $N_i(r)=s_i$. Conversely, if $s$ were a member $s_h$ of an accepted family with anchor root $r$,
+then $N_a(s)=r$, the sample started from $s$ would rebuild that family and accept.
 \end{proof}
+\noindent The requirement on $N_j$ is not vacuous. Our first implementation projected the residual onto a basis
+orthogonal to the \emph{hero's} refracted direction, so the iteration, its basin and its failures depended on the
+hero, and the lemma did not strictly apply; the basis is now built from the start point of each solve
+(Section~\ref{sec:solver}). In floating point the lemma holds up to rounding: started from points that agree to the
+last bits, Newton's method can end in different roots near the boundary of a basin. Section~\ref{sec:results}
+counts such events.
 
 \begin{theorem}[Unbiasedness with several roots]\label{thm:families}
 Let every sample apply (\ref{eq:estimator}) over the lanes of its family if the closure test accepts, with
@@ -237,7 +262,7 @@ otherwise. Then $\E[\widehat I_j]=I_j$.
 Index paths by $y=(\lam,r,x_1)$ with $r$ a root, and let $c(y)\in\{0,1\}$ be the verdict of
 Lemma~\ref{lem:verdict}, a function of $y$ and the lane of $\lam$. Split $I_j=I_j^{1}+I_j^{0}$ into the integrals of
 $F_j$ over $\{c=1\}$ and $\{c=0\}$. On $\{c=1\}$ the paths decompose into closed families, within a family the
-correspondence between the lanes' roots is a bijection, and the proof of Theorem~\ref{thm:unbiased} applies with
+correspondence between the lanes' roots is a bijection (each member determines the anchor root and with it the tuple), and the proof of Theorem~\ref{thm:unbiased} applies with
 $\rho_k$ the density of the hero $\lam_k$ producing $x_1$ through its family root: the techniques that can produce
 a path are exactly its family's lanes, by Lemma~\ref{lem:verdict}. On $\{c=0\}$ the hero-only estimator is an
 ordinary importance-sampling estimator. The two estimators are applied on complementary events, so the expectations add.
@@ -269,8 +294,10 @@ s(a,b)+\tau\,t(a,b)$ has the Jacobian matrix $[e_a+\tau t_a,\ e_b+\tau t_b,\ t]$
 which is the medium case. On a surface with normal $n_1$ the slab between the surface and its translate by
 $\dd\tau$ along $t$ has thickness $|t\cdot n_1|\dd\tau$, so $\dd A(x_1)=\Gamma\dd a\dd b/|t\cdot n_1|$.
 \end{proof}
-\noindent $\Gamma$ vanishes exactly at the folds; there $D_\lam$ is unbounded, which is the caustic seen from the
-camera. The derivatives $t_a,t_b$ include those of the normal field; for Snell's law with relative index $\eta$ and
+\noindent Where $\Gamma=0$ the map loses local invertibility (generically at folds, also at cusps and other
+singularities); $D_\lam$ is unbounded there, which is the caustic seen from the camera. The densities above are used
+on the complement of this set of measure zero, and the closure test rejects its neighbourhood.
+The derivatives $t_a,t_b$ include those of the normal field; for Snell's law with relative index $\eta$ and
 $c=-d\cdot n$, $t=\eta d+(\eta c-\sqrt{1-\eta^2(1-c^2)})\,n$ is differentiated in closed form.
 
 \paragraph{Participating media.} In front of the interface a lane's path exists only if the camera ray reaches $s_k$
@@ -305,8 +332,15 @@ $\E[\widehat S_m\mid x_1,u]=S_{\lam_m}(x_1)$.
 \end{lemma}
 \begin{proof} Importance sampling with a density that covers the support of the integrand; MIS weights that are
 functions of $\omega'$ form the same partition of unity for every lane. \end{proof}
-\noindent The condition holds for scattering functions without a singular part (rough surfaces, phase functions).
-A vertex with a specular lobe is not a reconnection vertex; the path continues to the next one, or collapses.
+\noindent The support condition is what is needed, not continuity: it holds for lobes that are positive on the whole
+hemisphere (rough surfaces, phase functions) and has to be checked for others. A vertex with a specular lobe is not a
+reconnection vertex; the path continues to the next one, or collapses.
+\paragraph{Later dispersive events.} After the reconnection the path carries $C$ lanes whose weights already contain
+the balance heuristic. If it meets another dispersive interface it may not collapse to the \emph{hero} with the
+usual factor $C$: given the family, lane $m$ is the hero with probability $\rho_m/Z$, not $1/C$, and the result
+would be biased by $C\rho_0/Z$. Choosing the surviving lane uniformly at random with weight $C$ is unbiased, and so
+is continuing every lane separately. The implementation splits the packet into single-wavelength continuations, of
+which one, chosen uniformly, goes on past its next vertex.
 
 \section{Solving for the roots}\label{sec:solver}
 For wavelength $\lam_k$ with relative index $\eta_k$ we solve $r(s;\eta_k)=t_{\eta_k}(s)-\frac{x_1-s}{|x_1-s|}=0$ for
@@ -321,22 +355,29 @@ $\beta^2\gamma\,\|r(s_0;\eta)\|\leq\frac12$.
 \end{proposition}
 \begin{proof} The implicit function theorem, and the Newton--Kantorovich theorem with the first step bounded by
 $\beta\|r(s_0;\eta)\|$. \end{proof}
-\noindent Since $\|r(s_0;\eta)\|=O(|\eta-\eta_0|)$ and water has $|\eta-\eta_0|<0.012$, the condition fails only
-close to folds, where the closure test rejects the sample anyway. All quantities are computed relative to the camera:
-in world coordinates a thousand units from the origin the single-precision step of the solver did not reach its
-tolerance in a third of the samples.
+\noindent The proposition is local: it needs the bounds on a ball around $s_0$ that stays inside the domain where
+refraction is defined (no total reflection, no discontinuity of the normal field, no geometric edge), for the target
+index. Since $\|r(s_0;\eta)\|=O(|\eta-\eta_0|)$ and water has $|\eta-\eta_0|<0.012$, we \emph{observe} that the solve
+fails almost only near folds and at grazing incidence; this is an empirical statement. The two residual components
+are taken in a basis across the direction from the \emph{start point of the solve} to $x_1$, so that $N_j$ is a
+function of its own inputs (Lemma~\ref{lem:verdict}), and an accepted root is checked against the full condition:
+the renderer's own refraction through the solved point must reach $x_1$. All quantities are computed relative to the
+camera: in world coordinates a thousand units from the origin the single-precision step of the solver did not reach
+its tolerance in a third of the samples.
 
 \section{Implementation}\label{sec:implementation}
 We implemented the method in the offline renderer of SpectralGI, a spectral GPU path tracer (OptiX, $C=4$) whose
 adaptive integrator assigns to every image tile either guided path tracing or a bidirectional estimator. Path-traced
 tiles reconnect; the rest of the image keeps the collapse, and lanes whose film point falls outside the
 reconnecting pixels are dropped, the same rule as at the image border, so $q$ is the sampling density of the
-reconnecting pixels and Theorem~\ref{thm:unbiased} applies to each of them.
+reconnecting pixels and Theorem~\ref{thm:unbiased} applies to each of them. The partition is by pixel, that is by
+measurement, not by film region: a pixel is estimated either entirely by its own collapsed samples or entirely by
+reconnected lanes that land in its filter support, so nothing is counted twice or left out where filters overlap.
 \begin{itemize}
 \item \emph{Start.} When the camera ray, still in air and carrying the whole packet, refracts into water, the path
 records the interface point and continues with a wavelength-independent throughput; its free flight samples the
 uniform mixture of the lanes.
-\item \emph{Resolve.} At the next scattering vertex the roots are solved and tested ($12$ solves), film points,
+\item \emph{Resolve.} At the next scattering vertex the roots are solved and tested (the hero's own root is polished first, then six solves of the anchored test), film points,
 Jacobians and densities are evaluated per lane, and the path continues with the per-lane weights $C\,G_m/Z'$. The
 scattering function at $x_1$ is evaluated per lane with its own direction; photon merges and connections at $x_1$
 do the same.
@@ -362,25 +403,32 @@ looks at a diffuse floor with a fine stripe pattern of three spectral reflectanc
 sensor channels. Its three estimators (one wavelength per sample as ground truth, HWSS with collapse, and
 (\ref{eq:estimator}) with the closure test and the collapse as fallback) are compared per pixel and channel.
 Table~\ref{tab:reference} lists, for $1024$ samples per pixel against a reference of $8192$: the share of
-reconnected samples, the mean film displacement of a lane, the ratio of the per-sample relative variances of collapse
-and reconnection, and the root mean square of the standardised errors $z=(\widehat I-I_{\text{ref}})/\text{s.e.}$
-over all pixels and channels, which is $1$ for an unbiased estimator with correctly estimated variance.
+reconnected samples, the solves per sample, the mean film displacement of a lane, the ratio of the per-sample
+relative variances of collapse and reconnection, and the root mean square of the standardised errors
+$z=(\widehat I-I_{\text{ref}})/\text{s.e.}$ over all pixels and channels, which is $1$ for an unbiased estimator with
+correctly estimated variance.
 \begin{table}[h]\centering
-\begin{tabular}{lrrrr}\toprule
-scene & reconnected & lane shift (px) & variance ratio & rms $z$ \tabularnewline\midrule
-water, waves & $98.97\%$ & $0.57$ & $4.27$ & $1.001$ \tabularnewline
-water, flat surface & $100\%$ & $0.48$ & $4.57$ & $1.002$ \tabularnewline
-$8\times$ dispersion, waves & $95.39\%$ & $4.04$ & $3.03$ & $0.999$ \tabularnewline
-$8\times$ dispersion, $4\times$ waves & $46.44\%$ & $3.03$ & $1.48$ & $1.009$ \tabularnewline\bottomrule
+\begin{tabular}{lrrrrr}\toprule
+scene & reconnected & solves & lane shift (px) & variance ratio & rms $z$ \tabularnewline\midrule
+water, waves & $98.99\%$ & $5.96$ & $0.57$ & $4.27$ & $1.001$ \tabularnewline
+water, flat surface & $100\%$ & $6.00$ & $0.48$ & $4.57$ & $1.002$ \tabularnewline
+$8\times$ dispersion, waves & $95.44\%$ & $5.83$ & $4.04$ & $3.03$ & $0.999$ \tabularnewline
+$8\times$ dispersion, $4\times$ waves & $46.74\%$ & $3.75$ & $3.08$ & $1.49$ & $1.009$ \tabularnewline\bottomrule
 \end{tabular}
-\caption{Reference implementation, $256\times144$ pixels, $C=4$. The image totals of all three channels agree with
-the reference within $1.7$ standard errors in every row.}\label{tab:reference}
+\caption{Reference implementation, $256\times144$ pixels, $C=4$, anchored closure. The image totals of the three
+channels agree with the reference within $2.0$ standard errors in every row; their standard errors are taken from
+the spread of per-iteration totals, which includes the covariance between pixels that splatting creates.}\label{tab:reference}
 \end{table}
-The variance ratio exceeds $C$ for water, as Remark~\ref{rem:variance} predicts. With an exaggerated dispersion the
-lanes are four pixels apart, some leave the film, and their share of the weight is lost; with steep waves half of
-the samples sit near folds, fail the closure test and fall back to the collapse. The estimator stays unbiased
-throughout. The scene is deliberately cheap ($30$\,ns per path), so the twelve solves dominate its run time
-($14$ to $21$ times the cost of a collapsed sample); it is a correctness and variance reference, not a timing one.
+The variance ratio exceeds $C$ for water, whose spectral factor is smooth (Remark~\ref{rem:variance}). With an
+exaggerated dispersion the lanes are four pixels apart, some leave the film, and their share of the weight is lost;
+with steep waves half of the samples sit near folds, fail the closure test and fall back to the collapse. The
+estimator stays unbiased throughout. The test of every ordered pair gives the same variance ratios with $11.9$
+solves per sample instead of $5.96$. \emph{Hero rotation:} for every accepted sample the family was rebuilt with
+each other member as the hero; in the water scene all $7.0$ million rebuilt families were accepted and identical,
+and in the extreme last row $60$ of $6.6$ million differed, the rounding effect described after
+Lemma~\ref{lem:verdict}. The scene is deliberately cheap ($30$\,ns per path), so the solves dominate its run time
+($10$ to $14$ times the cost of a collapsed sample, $20$ with the pairwise test); it is a correctness and variance
+reference, not a timing one.
 
 \paragraph{Production renderer.} Table~\ref{tab:production} compares the adaptive integrator of SpectralGI with the
 reconnection switched off and on (same build, same settings, $640\times360$, $60$\,s on an RTX~5060 Laptop GPU) on
@@ -389,8 +437,8 @@ estimate of the relative mean squared error from the per-pixel variance of its i
 \begin{table}[h]\centering
 \begin{tabular}{lrrr}\toprule
 scene & relMSE, collapse & relMSE, reconnection & reconnected samples \tabularnewline\midrule
-coast (sea from a cliff) & $0.0409$ & $0.0231$ & $85.3\%$ \tabularnewline
-forest lake & $0.0139$ & $0.0051$ & $6.0\%$ \tabularnewline\bottomrule
+coast (sea from a cliff) & $0.0345$ & $0.0184$ & $85.4\%$ \tabularnewline
+forest lake & $0.0139$ & $0.0063$ & $6.0\%$ \tabularnewline\bottomrule
 \end{tabular}
 \caption{Production renderer at equal time.}\label{tab:production}
 \end{table}
@@ -407,7 +455,7 @@ medium keep the cost of dispersion; the same construction applied to light paths
 place of the film density, is the natural next step. Two interfaces in a row (a pane of glass) displace the lanes by
 about a tenth of a pixel and would allow a pixel-local variant without splatting. A vertex $x_1$ with a lobe
 narrower than the angular spread of the lanes satisfies Lemma~\ref{lem:suffix} but gains little. The closure test
-costs $C(C-1)$ solves; a certificate from derivative bounds (the hypothesis of Proposition~\ref{prop:newton} holding
+costs $2C-2$ solves; a certificate from derivative bounds (the hypothesis of Proposition~\ref{prop:newton} holding
 on a ball that contains the family) could replace most of them. Finally, splatting needs an image-sized buffer and
 makes per-pixel statistics less direct, as discussed in Section~\ref{sec:implementation}.
 
@@ -418,6 +466,10 @@ and a splat, and the estimator is an instance of multiple importance sampling ov
 normalisation is shared by the packet. The closure test extends it to interfaces with caustic folds without
 giving up unbiasedness. For water seen from above, the most common dispersive view of our application, it removes
 most of the colour noise that dispersion used to add.
+
+\paragraph{Acknowledgements.} The anchored closure test, the Fourier form of Remark~\ref{rem:variance}, the
+observation that the solver map must not depend on the hero, and the remark on later dispersive events came out of
+a review of an earlier version of this paper.
 
 \begin{thebibliography}{99}\small
 \bibitem{Hanika15} J.~Hanika, M.~Droske, L.~Fascione. Manifold next event estimation. \emph{Computer Graphics Forum}

@@ -1,36 +1,74 @@
+### recon_ref dispersion=1 waves=1 spp=1024 ref=8192
 scene: 256x144, dispersion x1 (n(380)-n(730) = 0.0154), waves x1, stripe 0.02, C = 4 wavelengths
-reference  8192 spp     9.07 s (one wavelength per sample)
-collapse   1024 spp     1.11 s   0.030 us/sample  rel. variance per sample 3.76619
-          z-scores vs reference: mean -0.0376  rms 1.0059  max 5.50  |z|>3: 0.390%   image totals: -0.975 -0.892 +0.548 sigma
-reconnect  1024 spp    21.50 s   0.570 us/sample  rel. variance per sample 0.88179
-          z-scores vs reference: mean -0.0093  rms 1.0006  max 4.42  |z|>3: 0.273%   image totals: +0.019 -0.013 -0.483 sigma
-reconnected 98.97% of the samples, mean film shift of a lane 0.570 px
-variance ratio collapse / reconnect 4.27, cost ratio reconnect / collapse 19.30, efficiency gain 0.22
+reference  8192 spp     8.46 s (one wavelength per sample)
+collapse   1024 spp     1.13 s   0.030 us/sample  rel. variance per sample 3.76619
+          z-scores vs reference: mean -0.0376  rms 1.0059  max 5.50  |z|>3: 0.390%   image totals: -0.968 -0.898 +0.557 sigma
+reconnect  1024 spp    13.43 s   0.356 us/sample  rel. variance per sample 0.88147
+          z-scores vs reference: mean -0.0093  rms 1.0005  max 4.42  |z|>3: 0.272%   image totals: +0.048 -0.005 -0.579 sigma
+anchor closure: reconnected 98.99% of the samples, 5.96 solves per sample, mean film shift of a lane 0.571 px
+variance ratio collapse / reconnect 4.27, cost ratio reconnect / collapse 11.92, efficiency gain 0.36
 
+### recon_ref dispersion=1 waves=0 spp=1024 ref=8192
 scene: 256x144, dispersion x1 (n(380)-n(730) = 0.0154), waves x0, stripe 0.02, C = 4 wavelengths
-reference  8192 spp     8.64 s (one wavelength per sample)
-collapse   1024 spp     1.13 s   0.030 us/sample  rel. variance per sample 3.76490
-          z-scores vs reference: mean -0.0395  rms 1.0054  max 4.77  |z|>3: 0.376%   image totals: -1.534 -0.875 +0.545 sigma
-reconnect  1024 spp    19.45 s   0.515 us/sample  rel. variance per sample 0.82456
-          z-scores vs reference: mean -0.0112  rms 1.0021  max 4.69  |z|>3: 0.287%   image totals: -1.197 -0.571 -0.572 sigma
-reconnected 100.00% of the samples, mean film shift of a lane 0.476 px
-variance ratio collapse / reconnect 4.57, cost ratio reconnect / collapse 17.18, efficiency gain 0.27
+reference  8192 spp     8.71 s (one wavelength per sample)
+collapse   1024 spp     1.09 s   0.029 us/sample  rel. variance per sample 3.76490
+          z-scores vs reference: mean -0.0395  rms 1.0054  max 4.77  |z|>3: 0.376%   image totals: -1.569 -0.879 +0.544 sigma
+reconnect  1024 spp    12.28 s   0.325 us/sample  rel. variance per sample 0.82456
+          z-scores vs reference: mean -0.0112  rms 1.0021  max 4.69  |z|>3: 0.287%   image totals: -1.516 -0.744 -0.676 sigma
+anchor closure: reconnected 100.00% of the samples, 6.00 solves per sample, mean film shift of a lane 0.476 px
+variance ratio collapse / reconnect 4.57, cost ratio reconnect / collapse 11.28, efficiency gain 0.40
 
+### recon_ref dispersion=8 waves=1 spp=1024 ref=8192
 scene: 256x144, dispersion x8 (n(380)-n(730) = 0.1230), waves x1, stripe 0.02, C = 4 wavelengths
-reference  8192 spp     8.67 s (one wavelength per sample)
-collapse   1024 spp     1.10 s   0.029 us/sample  rel. variance per sample 4.10239
-          z-scores vs reference: mean -0.0429  rms 1.0047  max 5.55  |z|>3: 0.358%   image totals: -1.658 -0.629 +0.115 sigma
-reconnect  1024 spp    23.58 s   0.625 us/sample  rel. variance per sample 1.35387
-          z-scores vs reference: mean -0.0155  rms 0.9991  max 4.51  |z|>3: 0.273%   image totals: +1.057 +0.430 -1.570 sigma
-reconnected 95.39% of the samples, mean film shift of a lane 4.040 px
-variance ratio collapse / reconnect 3.03, cost ratio reconnect / collapse 21.44, efficiency gain 0.14
+reference  8192 spp     8.44 s (one wavelength per sample)
+collapse   1024 spp     1.07 s   0.028 us/sample  rel. variance per sample 4.10239
+          z-scores vs reference: mean -0.0429  rms 1.0047  max 5.55  |z|>3: 0.358%   image totals: -1.674 -0.633 +0.117 sigma
+reconnect  1024 spp    14.70 s   0.389 us/sample  rel. variance per sample 1.35266
+          z-scores vs reference: mean -0.0162  rms 0.9989  max 4.51  |z|>3: 0.269%   image totals: +1.359 +0.331 -2.032 sigma
+anchor closure: reconnected 95.44% of the samples, 5.83 solves per sample, mean film shift of a lane 4.041 px
+variance ratio collapse / reconnect 3.03, cost ratio reconnect / collapse 13.68, efficiency gain 0.22
 
+### recon_ref dispersion=8 waves=4 spp=1024 ref=8192
 scene: 256x144, dispersion x8 (n(380)-n(730) = 0.1230), waves x4, stripe 0.02, C = 4 wavelengths
-reference  8192 spp     9.02 s (one wavelength per sample)
-collapse   1024 spp     1.13 s   0.030 us/sample  rel. variance per sample 4.24287
-          z-scores vs reference: mean -0.0380  rms 1.0093  max 5.95  |z|>3: 0.337%   image totals: -0.188 -0.410 +0.879 sigma
-reconnect  1024 spp    16.15 s   0.428 us/sample  rel. variance per sample 2.86187
-          z-scores vs reference: mean -0.0299  rms 1.0087  max 4.86  |z|>3: 0.358%   image totals: -0.822 -0.470 -0.187 sigma
-reconnected 46.44% of the samples, mean film shift of a lane 3.032 px
-variance ratio collapse / reconnect 1.48, cost ratio reconnect / collapse 14.25, efficiency gain 0.10
+reference  8192 spp     8.50 s (one wavelength per sample)
+collapse   1024 spp     1.06 s   0.028 us/sample  rel. variance per sample 4.24287
+          z-scores vs reference: mean -0.0380  rms 1.0093  max 5.95  |z|>3: 0.337%   image totals: -0.193 -0.405 +0.869 sigma
+reconnect  1024 spp    10.49 s   0.278 us/sample  rel. variance per sample 2.85612
+          z-scores vs reference: mean -0.0305  rms 1.0088  max 4.90  |z|>3: 0.360%   image totals: -0.954 -0.603 -0.341 sigma
+anchor closure: reconnected 46.74% of the samples, 3.75 solves per sample, mean film shift of a lane 3.080 px
+variance ratio collapse / reconnect 1.49, cost ratio reconnect / collapse 9.86, efficiency gain 0.15
 
+### recon_ref dispersion=1 waves=1 closure=full spp=1024 ref=8192
+scene: 256x144, dispersion x1 (n(380)-n(730) = 0.0154), waves x1, stripe 0.02, C = 4 wavelengths
+reference  8192 spp     8.71 s (one wavelength per sample)
+collapse   1024 spp     1.07 s   0.028 us/sample  rel. variance per sample 3.76619
+          z-scores vs reference: mean -0.0376  rms 1.0059  max 5.50  |z|>3: 0.390%   image totals: -0.968 -0.898 +0.557 sigma
+reconnect  1024 spp    21.36 s   0.566 us/sample  rel. variance per sample 0.88179
+          z-scores vs reference: mean -0.0093  rms 1.0006  max 4.42  |z|>3: 0.273%   image totals: +0.029 -0.009 -0.579 sigma
+full closure: reconnected 98.97% of the samples, 11.90 solves per sample, mean film shift of a lane 0.570 px
+variance ratio collapse / reconnect 4.27, cost ratio reconnect / collapse 19.98, efficiency gain 0.21
+
+### recon_ref dispersion=8 waves=4 closure=full spp=1024 ref=8192
+scene: 256x144, dispersion x8 (n(380)-n(730) = 0.1230), waves x4, stripe 0.02, C = 4 wavelengths
+reference  8192 spp     8.50 s (one wavelength per sample)
+collapse   1024 spp     1.09 s   0.029 us/sample  rel. variance per sample 4.24287
+          z-scores vs reference: mean -0.0380  rms 1.0093  max 5.95  |z|>3: 0.337%   image totals: -0.193 -0.405 +0.869 sigma
+reconnect  1024 spp    15.65 s   0.415 us/sample  rel. variance per sample 2.86133
+          z-scores vs reference: mean -0.0304  rms 1.0088  max 4.90  |z|>3: 0.358%   image totals: -0.870 -0.609 -0.296 sigma
+full closure: reconnected 46.46% of the samples, 6.86 solves per sample, mean film shift of a lane 3.033 px
+variance ratio collapse / reconnect 1.48, cost ratio reconnect / collapse 14.31, efficiency gain 0.10
+
+### recon_ref dispersion=8 waves=4 rotate=1 spp=128 ref=1024 
+scene: 256x144, dispersion x8 (n(380)-n(730) = 0.1230), waves x4, stripe 0.02, C = 4 wavelengths
+reference  1024 spp     1.06 s (one wavelength per sample)
+collapse    128 spp     0.14 s   0.030 us/sample  rel. variance per sample 4.28345
+          z-scores vs reference: mean -0.1253  rms 1.0722  max 7.97  |z|>3: 1.092%   image totals: -2.463 -1.667 -0.976 sigma
+reconnect   128 spp     3.31 s   0.702 us/sample  rel. variance per sample 2.89322
+          z-scores vs reference: mean -0.0838  rms 1.0404  max 6.28  |z|>3: 0.727%   image totals: -0.207 -1.719 -0.109 sigma
+anchor closure: reconnected 46.71% of the samples, 3.75 solves per sample, mean film shift of a lane 3.079 px
+hero rotation: 6612249 families rebuilt from another member as the hero, 60 mismatches
+variance ratio collapse / reconnect 1.48, cost ratio reconnect / collapse 23.41, efficiency gain 0.06
+
+### recon_ref dispersion=1 waves=1 rotate=1 spp=64 ref=256 (self-test: families rebuilt from every other member)
+anchor closure: reconnected 98.99% of the samples, 5.96 solves per sample, mean film shift of a lane 0.571 px
+hero rotation: 7006335 families rebuilt from another member as the hero, 0 mismatches

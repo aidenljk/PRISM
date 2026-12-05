@@ -137,9 +137,19 @@ static Lane lane(const Scene& sc, double a, double b, double l) {
     L.ok = true;
     return L;
 }
-// Newton's method on the surface point whose refracted ray (index n) passes through x1, started at (a, b).
-static bool solve(const Scene& sc, double n, P3 x1, P3 f1, P3 f2, double& a, double& b) {
-    const double a0 = a, b0 = b, reach = .25 * std::sqrt((x1.x - a) * (x1.x - a) + x1.y * x1.y + (x1.z - b) * (x1.z - b)) + .05;
+// Newton's method on the surface point whose refracted ray (index n) passes through x1, started at (a, b). The two
+// residual components are taken in a basis across the direction from the START point to x1: the map
+// (wavelength, start) -> root is then a function of this solve's own inputs and does not depend on which wavelength
+// of the packet is the hero (the closure argument of the paper needs exactly that).
+static bool solve(const Scene& sc, double n, P3 x1, double& a, double& b, long long& solves) {
+    ++solves;
+    const P3 u0{x1.x - a, x1.y, x1.z - b};
+    const double ul = std::sqrt(dot(u0, u0));
+    const P3 un{u0.x / ul, u0.y / ul, u0.z / ul};
+    P3 f1 = cross(un, std::fabs(un.y) < .9 ? P3{0, 1, 0} : P3{1, 0, 0});
+    const double fl = std::sqrt(dot(f1, f1)); f1 = {f1.x / fl, f1.y / fl, f1.z / fl};
+    const P3 f2 = cross(un, f1);
+    const double a0 = a, b0 = b, reach = .25 * ul + .05;
     for (int it = 0; it < 30; ++it) {
         V3 t; double F;
         if (!refract(sc, D2{a, 1, 0}, D2{b, 0, 1}, n, t, F)) return false;
@@ -156,8 +166,39 @@ static bool solve(const Scene& sc, double n, P3 x1, P3 f1, P3 f2, double& a, dou
     }
     return false;
 }
-struct Stats { long long samples = 0, reconnected = 0; double shift = 0; };
+struct Stats { long long samples = 0, reconnected = 0, solves = 0, rotations = 0, mismatches = 0; double shift = 0; };
 enum Mode { SINGLE, COLLAPSE, RECONNECT };
+static bool gFullClosure = false, gRotate = false;
+// The family of roots (one per wavelength) through x1 that contains the root (a, b) of lane h, or false.
+//  anchor closure (default): the anchor is the lane of the smallest wavelength - a property of the packet, not of
+//    the hero. r = N_anchor(root of h); s_i = N_i(r); accepted iff N_anchor(s_i) = r for every i and s_h is the
+//    root it started from. 2C - 2 solves.
+//  full closure: s_k = N_k(root of h), then every ordered pair N_j(s_i) = s_j. C (C - 1) solves.
+static bool family(const Scene& sc, const double* lam, int h, double a, double b, P3 x1, double* ra, double* rb, long long& solves) {
+    const double tol = 1e-7 * (1 + std::sqrt((x1.x - a) * (x1.x - a) + x1.y * x1.y + (x1.z - b) * (x1.z - b)));
+    auto same = [&](double pa, double pb, double qa, double qb) { return std::hypot(pa - qa, pb - qb) < tol; };
+    if (gFullClosure) {
+        ra[h] = a; rb[h] = b;
+        for (int k = 0; k < C; ++k) if (k != h) { ra[k] = a; rb[k] = b; if (!solve(sc, sc.index(lam[k]), x1, ra[k], rb[k], solves)) return false; }
+        for (int i = 0; i < C; ++i) if (i != h) for (int j = 0; j < C; ++j) if (j != i) {
+            double qa = ra[i], qb = rb[i];
+            if (!solve(sc, sc.index(lam[j]), x1, qa, qb, solves) || !same(qa, qb, ra[j], rb[j])) return false;
+        }
+        return true;
+    }
+    int A = 0;
+    for (int k = 1; k < C; ++k) if (lam[k] < lam[A]) A = k;
+    ra[A] = a; rb[A] = b;
+    if (h != A && !solve(sc, sc.index(lam[A]), x1, ra[A], rb[A], solves)) return false;
+    for (int i = 0; i < C; ++i) if (i != A) {
+        ra[i] = ra[A]; rb[i] = rb[A];
+        if (!solve(sc, sc.index(lam[i]), x1, ra[i], rb[i], solves)) return false;
+        if (i == h) { if (!same(ra[i], rb[i], a, b)) return false; continue; }      // (N_anchor(s_h) = r was the first solve)
+        double qa = ra[i], qb = rb[i];
+        if (!solve(sc, sc.index(lam[A]), x1, qa, qb, solves) || !same(qa, qb, ra[A], rb[A])) return false;
+    }
+    return true;
+}
 // One iteration: one camera sample per pixel; contributions are added to img (3 channels per pixel).
 static void iteration(const Scene& sc, Mode mode, std::mt19937_64& rng, std::vector<double>& img, Stats& st) {
     std::uniform_real_distribution<double> U(0, 1);
@@ -170,7 +211,6 @@ static void iteration(const Scene& sc, Mode mode, std::mt19937_64& rng, std::vec
     };
     for (int y = 0; y < sc.H; ++y) for (int x = 0; x < sc.W; ++x) {
         const double px = x + U(rng), py = y + U(rng), u = U(rng);
-        // camera ray -> surface point
         const P3 d = add(add(sc.fwd, sc.right, (2 * px / sc.W - 1) * sc.tanX), sc.up, (2 * py / sc.H - 1) * sc.tanY);
         if (!(d.y < -1e-9)) continue;
         const double tc = -sc.camY / d.y, a = tc * d.x, b = tc * d.z;
@@ -182,40 +222,35 @@ static void iteration(const Scene& sc, Mode mode, std::mt19937_64& rng, std::vec
         // the hero alone: F / (p_lambda rho_0) = gain / (p_lambda D) (also the fallback of a failed reconnection)
         auto heroOnly = [&] { deposit(px, py, lam[0], hero.gain / hero.D * sc.reflectance(hero.x1, lam[0]) / M_PI / PDF_L); };
         if (mode != RECONNECT) { heroOnly(); continue; }
-        // roots of the other wavelengths from the hero's, then the closure test over all ordered pairs
-        const P3 u0{hero.x1.x - a, hero.x1.y, hero.x1.z - b};
-        const double ul = std::sqrt(dot(u0, u0));
-        const P3 un{u0.x / ul, u0.y / ul, u0.z / ul};
-        P3 f1 = cross(un, std::fabs(un.y) < .9 ? P3{0, 1, 0} : P3{1, 0, 0});
-        const double fl = std::sqrt(dot(f1, f1)); f1 = {f1.x / fl, f1.y / fl, f1.z / fl};
-        const P3 f2 = cross(un, f1);
-        double ra[C] = {a}, rb[C] = {b};
-        bool closed = true;
-        for (int k = 1; k < C && closed; ++k) { ra[k] = a; rb[k] = b; closed = solve(sc, sc.index(lam[k]), hero.x1, f1, f2, ra[k], rb[k]); }
-        for (int i = 1; i < C && closed; ++i) for (int j = 0; j < C && closed; ++j) {
-            if (j == i) continue;
-            double qa = ra[i], qb = rb[i];
-            closed = solve(sc, sc.index(lam[j]), hero.x1, f1, f2, qa, qb) && std::hypot(qa - ra[j], qb - rb[j]) < 1e-7 * (1 + ul);
-        }
-        if (!closed) { heroOnly(); continue; }
-        Lane L[C]; L[0] = hero;
-        double Z = hero.dens;
-        for (int k = 1; k < C; ++k) {
+        double ra[C], rb[C];
+        if (!family(sc, lam, 0, a, b, hero.x1, ra, rb, st.solves)) { heroOnly(); continue; }
+        Lane L[C];
+        double Z = 0;
+        for (int k = 0; k < C; ++k) {
             L[k] = lane(sc, ra[k], rb[k], lam[k]);
-            // (the solved point must land on x1: guards the solver; a lane without a path leaves the sum)
-            if (L[k].ok && std::hypot(L[k].x1.x - hero.x1.x, L[k].x1.z - hero.x1.z) > 1e-6 * (1 + ul)) L[k].ok = false;
+            // (the solved point must refract onto x1 itself - the full condition, not the solver's two components;
+            // a lane without a path leaves the sum)
+            if (L[k].ok && std::hypot(L[k].x1.x - hero.x1.x, L[k].x1.z - hero.x1.z) > 1e-6 * (1 + L[k].tau)) L[k].ok = false;
             if (L[k].ok) Z += L[k].dens;
         }
-        if (!(hero.dens > 0) || !(Z > 0)) { heroOnly(); continue; }
+        if (!L[0].ok || !(L[0].dens > 0) || !(Z > 0)) { heroOnly(); continue; }
         ++st.reconnected;
         for (int k = 0; k < C; ++k) {
             if (!L[k].ok || !(L[k].dens > 0)) continue;
             deposit(L[k].px, L[k].py, lam[k], L[k].gain * sc.reflectance(hero.x1, lam[k]) / M_PI / (PDF_L * Z));
             if (k) st.shift += std::hypot(L[k].px - px, L[k].py - py) / (C - 1);
         }
+        // self-test: the same family must come out, accepted, when any other member is the hero
+        if (gRotate) for (int h = 1; h < C; ++h) {
+            double qa[C], qb[C]; long long extra = 0;
+            ++st.rotations;
+            bool ok = family(sc, lam, h, ra[h], rb[h], hero.x1, qa, qb, extra);
+            for (int k = 0; k < C && ok; ++k) ok = std::hypot(qa[k] - ra[k], qb[k] - rb[k]) < 1e-6;
+            if (!ok) ++st.mismatches;
+        }
     }
 }
-struct Result { std::vector<double> mean, var; double seconds = 0; long long n = 0; Stats st; };
+struct Result { std::vector<double> mean, var; double seconds = 0, total[3] = {0, 0, 0}, totalVar[3] = {0, 0, 0}; long long n = 0; Stats st; };
 static Result run(const Scene& sc, Mode mode, int iterations, unsigned long long seed) {
     const size_t N = size_t(3) * sc.W * sc.H;
     Result r; r.mean.assign(N, 0); r.var.assign(N, 0); r.n = iterations;
@@ -223,23 +258,32 @@ static Result run(const Scene& sc, Mode mode, int iterations, unsigned long long
 #pragma omp parallel
     {
         std::vector<double> img(N), sum(N, 0), sq(N, 0);
+        double ts[3] = {0, 0, 0}, tq[3] = {0, 0, 0};
         Stats st;
 #pragma omp for schedule(dynamic, 1) nowait
         for (int it = 0; it < iterations; ++it) {
             std::mt19937_64 rng(seed * 0x9E3779B97F4A7C15ull + it * 0xD1B54A32D192ED03ull + 12345);
             std::fill(img.begin(), img.end(), 0.0);
             iteration(sc, mode, rng, img, st);
-            for (size_t i = 0; i < N; ++i) { sum[i] += img[i]; sq[i] += img[i] * img[i]; }
+            double t[3] = {0, 0, 0};
+            for (size_t i = 0; i < N; ++i) { sum[i] += img[i]; sq[i] += img[i] * img[i]; t[i % 3] += img[i]; }
+            for (int c = 0; c < 3; ++c) { ts[c] += t[c]; tq[c] += t[c] * t[c]; }
         }
 #pragma omp critical
         {
             for (size_t i = 0; i < N; ++i) { r.mean[i] += sum[i]; r.var[i] += sq[i]; }
             r.st.samples += st.samples; r.st.reconnected += st.reconnected; r.st.shift += st.shift;
+            r.st.solves += st.solves; r.st.rotations += st.rotations; r.st.mismatches += st.mismatches;
+            for (int c = 0; c < 3; ++c) { r.total[c] += ts[c]; r.totalVar[c] += tq[c]; }
         }
     }
     for (size_t i = 0; i < N; ++i) {
         r.mean[i] /= iterations;
         r.var[i] = std::max(0.0, r.var[i] / iterations - r.mean[i] * r.mean[i]) * iterations / std::max(1, iterations - 1);
+    }
+    for (int c = 0; c < 3; ++c) {          // mean image total and the variance of that mean, from the iterations' totals
+        r.total[c] /= iterations;
+        r.totalVar[c] = std::max(0.0, r.totalVar[c] / iterations - r.total[c] * r.total[c]) / std::max(1, iterations - 1);
     }
     r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return r;
@@ -266,7 +310,10 @@ int main(int argc, char** argv) {
         else if (!std::strncmp(argv[i], "ref=", 4)) refSpp = std::atoi(argv[i] + 4);
         else if (!std::strncmp(argv[i], "stripe=", 7)) sc.stripe = std::atof(argv[i] + 7);
         else if (!std::strncmp(argv[i], "ppm=", 4)) ppm = argv[i] + 4;
-        else { std::fprintf(stderr, "usage: recon_ref [dispersion=1] [waves=1] [stripe=.02] [spp=256] [ref=2048] [ppm=prefix]\n"); return 2; }
+        else if (!std::strcmp(argv[i], "closure=full")) gFullClosure = true;
+        else if (!std::strcmp(argv[i], "closure=anchor")) gFullClosure = false;
+        else if (!std::strcmp(argv[i], "rotate=1")) gRotate = true;
+        else { std::fprintf(stderr, "usage: recon_ref [dispersion=1] [waves=1] [stripe=.02] [spp=256] [ref=2048] [closure=anchor|full] [rotate=1] [ppm=prefix]\n"); return 2; }
     }
     std::printf("scene: %dx%d, dispersion x%g (n(380)-n(730) = %.4f), waves x%g, stripe %g, C = %d wavelengths\n",
                 sc.W, sc.H, sc.dispersion, sc.index(380) - sc.index(730), sc.waves, sc.stripe, C);
@@ -278,7 +325,7 @@ int main(int argc, char** argv) {
     const double eps = 1e-4 * avg * avg;
     auto report = [&](const char* name, const Result& r) {
         // per-sample relative variance, and z-scores of the mean against the reference (both with their standard errors)
-        double relVar = 0, zSum = 0, zSq = 0, zMax = 0, total[3] = {0, 0, 0}, totalRef[3] = {0, 0, 0}, totalVar[3] = {0, 0, 0};
+        double relVar = 0, zSum = 0, zSq = 0, zMax = 0;
         long long big = 0, counted = 0;
         for (size_t i = 0; i < N; ++i) {
             relVar += r.var[i] / (ref.mean[i] * ref.mean[i] + eps);
@@ -287,23 +334,23 @@ int main(int argc, char** argv) {
                 const double z = (r.mean[i] - ref.mean[i]) / std::sqrt(se2);
                 zSum += z; zSq += z * z; zMax = std::max(zMax, std::fabs(z)); big += std::fabs(z) > 3; ++counted;
             }
-            total[i % 3] += r.mean[i]; totalRef[i % 3] += ref.mean[i]; totalVar[i % 3] += se2;
         }
         relVar /= double(N);
         std::printf("%-9s %5lld spp  %7.2f s  %6.3f us/sample  rel. variance per sample %.5f\n", name, r.n, r.seconds,
                     1e6 * r.seconds / (double(r.n) * sc.W * sc.H), relVar);
         std::printf("          z-scores vs reference: mean %+.4f  rms %.4f  max %.2f  |z|>3: %.3f%%   image totals: %+.3f %+.3f %+.3f sigma\n",
                     zSum / double(counted), std::sqrt(zSq / double(counted)), zMax, 100.0 * double(big) / double(counted),
-                    (total[0] - totalRef[0]) / std::sqrt(totalVar[0]), (total[1] - totalRef[1]) / std::sqrt(totalVar[1]),
-                    (total[2] - totalRef[2]) / std::sqrt(totalVar[2]));
+                    (r.total[0] - ref.total[0]) / std::sqrt(r.totalVar[0] + ref.totalVar[0]), (r.total[1] - ref.total[1]) / std::sqrt(r.totalVar[1] + ref.totalVar[1]),
+                    (r.total[2] - ref.total[2]) / std::sqrt(r.totalVar[2] + ref.totalVar[2]));
         return relVar;
     };
     std::printf("reference %5lld spp  %7.2f s (one wavelength per sample)\n", ref.n, ref.seconds);
     const double vc = report("collapse", col), vr = report("reconnect", rec);
     const double tc = col.seconds / double(col.n), tr = rec.seconds / double(rec.n);
-    std::printf("reconnected %.2f%% of the samples, mean film shift of a lane %.3f px\n",
-                100.0 * double(rec.st.reconnected) / double(std::max(1LL, rec.st.samples)),
-                rec.st.shift / double(std::max(1LL, rec.st.reconnected)));
+    std::printf("%s closure: reconnected %.2f%% of the samples, %.2f solves per sample, mean film shift of a lane %.3f px\n",
+                gFullClosure ? "full" : "anchor", 100.0 * double(rec.st.reconnected) / double(std::max(1LL, rec.st.samples)),
+                double(rec.st.solves) / double(std::max(1LL, rec.st.samples)), rec.st.shift / double(std::max(1LL, rec.st.reconnected)));
+    if (gRotate) std::printf("hero rotation: %lld families rebuilt from another member as the hero, %lld mismatches\n", rec.st.rotations, rec.st.mismatches);
     std::printf("variance ratio collapse / reconnect %.2f, cost ratio reconnect / collapse %.2f, efficiency gain %.2f\n",
                 vc / vr, tr / tc, (vc * tc) / (vr * tr));
     if (ppm) {

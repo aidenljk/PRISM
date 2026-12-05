@@ -41,7 +41,7 @@ calls for papers before planning.
 ## Suggested plan
 
 1. Post both papers on arXiv with this repository.
-2. Reconnection: add the PBRT-v4 port and public scenes, submit to JCGT (or EGSR if the timing fits).
+2. PRISM (reconnection): add the PBRT-v4 port and public scenes, submit to JCGT (or EGSR if the timing fits).
 3. Adaptive integrator: add the comparisons of item 2, submit to EGSR or HPG; keep the long version for CGF.
 4. Double-blind venues require removing the author, the repository links and the game's name from the PDF and
    submitting the code as anonymous supplemental material.
