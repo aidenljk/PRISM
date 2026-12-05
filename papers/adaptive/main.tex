@@ -251,7 +251,7 @@ favour of the mode in force, sample counts move only when the optimum leaves a h
 configuration replaces the current one only if the model predicts a gain of $10\%$ (the statistics are noisy).
 The iteration $\mu\leftarrow R(\theta(\mu))/C(\theta(\mu))$ alone, which earlier versions of the renderer used
 (``each tile takes the option with the smaller $R_t/R+c_t/C$''), converges to a fixed point near its start; with
-discrete modes there can be several, and the scan picks the best.
+discrete modes there can be several, and the scan picks the best under the model.
 
 \section{Implementation}\label{sec:implementation}
 The integrator is the default offline mode of SpectralGI (OptiX, spectral with four hero wavelengths).
@@ -284,6 +284,11 @@ $300$ random instances of ten tiles with a set-up cost, the scan is within $0.02
 brute force over all $2^{10}$ mode assignments with optimal continuous variables, while a plain fixed-point
 iteration from an all-bidirectional start is $18\%$ worse on average and worse than the scan in $78$ instances.
 \emph{Components:} the estimators of Proposition~\ref{prop:anova} recover $V_e$ and $V_Z$ to three digits.
+In the production renderer the model's inputs are noisy estimates. With a $3\%$ acceptance threshold the scan replaced
+the fixed point at almost every decision; with $10\%$ it differed rarely, and on two game scenes the image error with
+and without it agreed within run-to-run noise (relMSE $0.027$ / $0.024$ and $0.0056$ / $0.0064$ at $60$\,s). The
+renderer therefore keeps the fixed-point iteration with hysteresis as its default and offers the scan as an option;
+making the scan robust to estimation noise (for instance by scoring candidates with confidence bounds) is open.
 \paragraph{Production renderer.} Table~\ref{tab:production} compares the adaptive integrator (consistent setting)
 with path tracing, bidirectional path tracing and VCM at equal time on
 three controlled scenes: a closed room lit only through a skylight (indirect light), a sunlit pool with waves seen
