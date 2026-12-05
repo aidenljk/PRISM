@@ -1,0 +1,444 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,microtype}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\lam}{\lambda}
+\title{Wavelength Reconnection:\\ Keeping Hero Wavelength Packets Through Dispersive Refraction}
+\author{Logic\thanks{SpectralGI project, \url{https://github.com/aidenljk/SpectralGI}. Reference code and data:
+\url{https://github.com/aidenljk/PRISM}.}}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Hero wavelength spectral sampling carries several wavelengths along one light path and loses all but one of them at
+the first dispersive refraction, where their directions part. Behind a water surface or a pane of glass every pixel
+then receives a single wavelength per sample, and colour noise dominates the image. We observe that a camera path whose
+first non-specular vertex $x_1$ lies behind a dispersive interface can be completed for the other wavelengths: each of
+them has its own refracted path from the camera to the same $x_1$, seen from a slightly different film point. We find
+these paths with Newton's method, weight them by the balance heuristic over the choice of the hero wavelength, and
+splat every wavelength at its own film point; behind $x_1$ all wavelengths share one path again. We prove that the
+estimator is unbiased, including at fold caustics of the interface, where a closure test decides between reconnection
+and the usual collapse as a property of the path family rather than of the sample, and with visibility resolved after
+the sample. A reference implementation on a canonical scene reproduces the theory (variance ratio $4.3$ for four
+wavelengths, standardised errors of unit variance), and a production GPU path tracer reduces the error of two
+game scenes with water seen from above by factors of $1.8$ and $2.7$ at equal time.
+\end{abstract}
+
+\section{Introduction}
+Spectral rendering needs a wavelength per light path. Hero wavelength spectral sampling (HWSS)
+\cite{Wilkie14} removes most of the resulting colour noise: a path is constructed for one \emph{hero} wavelength and
+evaluated for $C-1$ further wavelengths placed at equal distances in the sampling domain, combined by multiple
+importance sampling (MIS) \cite{Veach95}. The construction fails where the path geometry depends on the wavelength. At
+a dispersive specular interface the refracted directions differ, the secondary wavelengths have zero density for
+the hero's path, and practical renderers let the packet \emph{collapse}: the hero carries the whole estimate
+\cite{Wilkie14,PBRT4}. Everything seen through such an interface is then rendered with one wavelength per sample.
+
+The collapse is costly exactly where dispersion is visually subtle. Water has an index spread of $0.015$ over the
+visible range: the image behind a water surface is displaced by a fraction of a pixel per wavelength, yet the
+estimator pays the full price of single-wavelength sampling. In a path tracer for a voxel game, where lakes and
+oceans fill a large part of many views, we measured that water dispersion tripled the error of such images at equal
+time, and all of the increase was colour noise.
+
+This paper restores the packet. Let the camera ray refract at a surface point $s_0$ and reach its first scattering
+vertex $x_1$, a point of an opaque surface or a collision in the medium behind the interface. For another wavelength
+$\lam_k$ of the packet there is, generically, exactly one nearby surface point $s_k$ whose refracted ray for $\lam_k$
+passes through the same $x_1$. The camera sees $s_k$ at a film point $p_k$ that differs from the hero's. We
+\emph{reconnect} every wavelength to $x_1$ in this way and continue with a single path for all of them. Three
+questions have to be answered for a correct estimator:
+\begin{itemize}
+\item \emph{Weights.} The path of wavelength $\lam$ through $x_1$ can be produced by $C$ different hero choices, each
+with its own density. We derive the balance-heuristic weight and show that the normalising sum is the same for all
+wavelengths of a packet (Section~\ref{sec:estimator}).
+\item \emph{Several roots.} At caustic folds of the interface a point $x_1$ is seen through several surface points,
+and Newton's method started from different members may pair them differently. A closure test over all ordered pairs
+of wavelengths makes the decision ``reconnect or collapse'' a function of the set of paths, which is what
+unbiasedness requires (Section~\ref{sec:closure}).
+\item \emph{Film.} Every wavelength lands on its own film point, so its contribution is a splat, and the film
+sampling density, which may vary from pixel to pixel in an adaptive renderer, enters the weights
+(Section~\ref{sec:jacobians}).
+\end{itemize}
+We give the Jacobians for surfaces and media, show that visibility of the reconnected segments can be tested after
+the sample has been completed, and describe a GPU implementation in a production path tracer together with the
+statistics an adaptive integrator needs. Section~\ref{sec:results} evaluates a self-contained reference
+implementation and the production renderer.
+
+\section{Related work}
+\paragraph{Spectral sampling.} HWSS \cite{Wilkie14} is the standard technique of spectral production renderers; it
+terminates secondary wavelengths at wavelength-dependent events. Continuous MIS over the spectral domain and better
+wavelength distributions reduce noise away from dispersion but leave the collapse in place. Spectral gradient
+sampling \cite{Petitjean18} estimates differences between neighbouring wavelengths with shifted paths and
+reconstructs the spectrum by a screened Poisson solve; it shares the idea of shifting a path to another wavelength
+but works in the gradient domain and does not preserve the packet estimator.
+\paragraph{Specular manifolds.} Manifold exploration \cite{Jakob12}, manifold next event estimation \cite{Hanika15}
+and specular manifold sampling \cite{Zeltner20} solve for specular vertices between two given endpoints with Newton's
+method. Our solve is of the same kind, between the camera and $x_1$, with one important difference: the hero's path
+already provides a root for a neighbouring index of refraction, so the search is a continuation in the wavelength
+rather than a global search, and it starts inside the basin of convergence.
+\paragraph{Shift mappings.} Gradient-domain rendering \cite{Kettunen15} and resampling methods \cite{Lin22} map a
+base path to an offset path by reconnecting it to a vertex of the base path, and weight the result with the Jacobian
+of the mapping. Reconnection in wavelength is a shift of this kind whose offset parameter is the wavelength instead
+of the pixel; the film displacement is an output of the shift, not its input.
+\paragraph{Splatting estimators.} Estimators that deposit their result at a film point other than the sampled one
+are familiar from light tracing and bidirectional methods \cite{Veach97}. The film density in our weights plays the
+role of the camera-sampling density in those methods.
+
+\section{Setting}\label{sec:setting}
+\paragraph{Packets.} Let $p_\Lambda$ be a wavelength density on $[\lam_{\min},\lam_{\max}]$ with inverse distribution
+function $\Lambda:[0,1)\to[\lam_{\min},\lam_{\max}]$. A packet is generated from one uniform number $u$:
+$\lam_j(u)=\Lambda(u+j/C \bmod 1)$, $j=0,\dots,C-1$. Lane $0$ is the hero. We write
+$\sigma_j(\lam)=\Lambda(\Lambda^{-1}(\lam)+j/C \bmod 1)$ for the shift by $j$ lanes, so that
+$\lam_j=\sigma_j(\lam_0)$, the maps $\sigma_j$ form a cyclic group of order $C$, and every $\lam_j(u)$ has density
+$p_\Lambda$.
+\paragraph{Prefix.} The camera is a pinhole at the origin with film coordinates $p\in\mathcal{F}\subset\R^2$ (pixels).
+The camera ray through $p$ meets a dispersive specular interface $\mathcal{S}$ at $s(p)$ and is refracted into the
+direction $t_\lam(s)$ given by Snell's law with the indices of wavelength $\lam$ and the (possibly normal-mapped)
+normal $n(s)$. The first scattering vertex is $x_1=s+\tau\,t_\lam(s)$: either the first point of an opaque surface
+$\mathcal{M}$ along the refracted ray (\emph{surface case}) or a collision at a distance $\tau$ sampled in the medium
+behind the interface (\emph{medium case}). We write $\mathcal{X}$ for the set of possible vertices with its natural
+measure $\dd x_1$: area on $\mathcal{M}$, or volume.
+For a fixed wavelength, $\Phi_\lam$ denotes the map $p\mapsto x_1$ (surface case) or $(p,\tau)\mapsto x_1$ (medium
+case). Where $\Phi_\lam$ is a local diffeomorphism we denote by
+\begin{equation}
+D_\lam(x_1)=\Bigl|\det\frac{\partial\,(p\ \text{or}\ (p,\tau))}{\partial x_1}\Bigr|
+\end{equation}
+the film area (times length) per unit measure of $\mathcal{X}$.
+\paragraph{Measurement.} A pixel $j$ measures
+$I_j=\int\!\!\int f_j(p)\,W_j(\lam)\,L_\lam(p)\dd p\dd\lam$ with pixel filter $f_j$ and sensor response $W_j$. The
+radiance arriving along the camera ray is
+$L_\lam(p)=\int T_\lam\,S_\lam(x_1)\dd\tau$ (without the integral in the surface case), where $T_\lam$ collects the
+transmittance of the two segments, the Fresnel transmission $1-F_\lam$ and the factor $\eta_\lam^2$ of radiance
+crossing the interface (and the scattering coefficient at a collision), and
+\begin{equation}
+S_\lam(x_1)=\int f_s(x_1,\omega_\lam,\omega')\,L_i(x_1,\omega',\lam)\dd\omega'
+\end{equation}
+is the radiance scattered at $x_1$ into the direction $\omega_\lam$ towards $s$. Changing variables to $x_1$ on a
+region where $\Phi_\lam$ is one-to-one, with $p_\lam(x_1)$ the film point from which wavelength $\lam$ sees $x_1$,
+\begin{equation}\label{eq:target}
+I_j=\int\!\!\int_{\mathcal{X}} \underbrace{f_j\bigl(p_\lam(x_1)\bigr)W_j(\lam)\,G_\lam(x_1)\,S_\lam(x_1)}_{F_j(\lam,x_1)}
+\dd x_1\dd\lam,\qquad G_\lam=D_\lam T_\lam .
+\end{equation}
+\paragraph{Sampling.} The renderer draws $u$, then film points for the hero. Let $q(p)$ be the expected number of hero
+samples per unit film area in one iteration (with $k_i$ samples in pixel $i$ drawn from its normalised filter,
+$q=\sum_i k_i f_i$). Tracing the hero produces $x_1$ with the density
+\begin{equation}\label{eq:rho}
+\rho_\lam(x_1)=q\bigl(p_\lam(x_1)\bigr)\,D_\lam(x_1)\,A_\lam\,(1-F_\lam)\,P_\lam ,
+\end{equation}
+with respect to $\dd x_1$, where $A_\lam$ is the probability that the camera ray reaches the interface without a
+collision, $1-F_\lam$ the probability of choosing refraction, and $P_\lam$ the probability of reaching the surface
+point, or the collision density at $x_1$, of the free-flight sampling behind the interface. (If refraction is taken
+deterministically with weight $1-F_\lam$, the factor moves from $\rho_\lam$ into the weight.) For the free flight to be
+the same for every hero choice, the segment behind the interface is sampled with a density that does not depend on
+which lane is the hero; we use the uniform mixture of the lanes' collision densities.
+
+\section{The reconnection estimator}\label{sec:estimator}
+Assume first that every $\Phi_\lam$ is one-to-one (Section~\ref{sec:closure} removes this). Given the hero's vertex
+$x_1$, lane $m$ is \emph{reconnected}: its surface point $s_m$ with $s_m+\tau_m t_{\lam_m}(s_m)=x_1$ is computed, and
+with it $p_m=p_{\lam_m}(x_1)$, $G_m$, $\rho_m=\rho_{\lam_m}(x_1)$ and the direction $\omega_m$. The estimator is
+\begin{equation}\label{eq:estimator}
+\boxed{\ \widehat{I}_j=\sum_{\text{hero samples}}\ \sum_{m=0}^{C-1}
+\frac{f_j(p_m)\,W_j(\lam_m)\,G_m\,\widehat{S}_m}{p_\Lambda(\lam_m)\,Z},\qquad Z=\sum_{k=0}^{C-1}\rho_k\ }
+\end{equation}
+where $\widehat{S}_m$ is an unbiased estimate of $S_{\lam_m}(x_1)$ obtained from one shared continuation of the path
+(Lemma~\ref{lem:suffix}). Lane $m$ deposits at its own film point $p_m$.
+
+\begin{theorem}[Unbiasedness]\label{thm:unbiased}
+Let $\Phi_\lam$ be one-to-one for every $\lam$, and let $q>0$ on the support of $f_j$. Then
+$\E[\widehat{I}_j]=I_j$. The statement holds for independent packets per sample as well as for one packet shared by
+all samples of an iteration.
+\end{theorem}
+\begin{proof}
+Consider the $C$ sampling techniques for the pair $(\lam,x_1)$ indexed by the lane $m$ that $\lam$ occupies:
+technique $m$ draws $u$, sets $\lam=\lam_m(u)$ and samples $x_1$ by tracing the hero $\lam_0(u)=\sigma_{-m}(\lam)$.
+Its density, counted per iteration, is $\pi_m(\lam,x_1)=p_\Lambda(\lam)\,\rho_{\sigma_{-m}(\lam)}(x_1)$. One hero
+sample yields one sample of each technique, namely $(\lam_m(u),x_1)$ for $m=0,\dots,C-1$. The multi-sample MIS
+estimator with the balance heuristic \cite{Veach95} is
+$\sum_m w_m F_j/\pi_m$ with $w_m=\pi_m/\sum_k\pi_k$, that is $\sum_m F_j(\lam_m,x_1)/\sum_k\pi_k(\lam_m,x_1)$. Because
+$\{\sigma_{-k}(\lam_m)\}_{k}$ is the whole packet for every $m$,
+\begin{equation}
+\sum_k\pi_k(\lam_m,x_1)=p_\Lambda(\lam_m)\sum_k\rho_{\sigma_{-k}(\lam_m)}(x_1)=p_\Lambda(\lam_m)\,Z ,
+\end{equation}
+which is (\ref{eq:estimator}) with $\widehat S_m$ replaced by its conditional expectation $S_{\lam_m}(x_1)$. For the
+expectation, condition on $u$: the hero vertex has density $\rho_{\lam_0(u)}$, so
+\begin{align}
+\E[\widehat I_j]&=\sum_m\int_0^1\!\!\int_{\mathcal X}\rho_{\lam_0(u)}(x_1)\,
+\frac{F_j(\lam_m(u),x_1)}{p_\Lambda(\lam_m(u))\,Z(u,x_1)}\dd x_1\dd u \nonumber \\
+&=\sum_m\int\!\!\int_{\mathcal X}\frac{\rho_{\sigma_{-m}(\lam)}(x_1)}{Z}\,F_j(\lam,x_1)\dd x_1\dd\lam
+=\int\!\!\int_{\mathcal X}F_j(\lam,x_1)\dd x_1\dd\lam ,
+\end{align}
+where the second line substitutes $\lam=\lam_m(u)$ in the $m$-th term ($\dd u=p_\Lambda(\lam)\dd\lam$) and uses that
+$Z$ is invariant under cyclic relabelling of the packet. The last equality needs $Z>0$ wherever $F_j\neq0$: if
+$F_j(\lam,x_1)\neq 0$ then $f_j(p_\lam(x_1))\neq0$, hence $q(p_\lam(x_1))>0$, and the remaining factors of
+$\rho_\lam$ are positive wherever $G_\lam$ is; so the term $k=0$ of $Z$ is positive. The computation integrates over
+$u$ once and never uses independence between samples, so it covers a packet shared by an iteration.
+\end{proof}
+
+\begin{corollary}[Non-dispersive limit]
+If the interface does not disperse, all lanes coincide ($p_m=p_0$, $\rho_m=\rho_0$), $Z=C\rho_0$, and
+(\ref{eq:estimator}) is the HWSS estimator $\frac1C\sum_m F_j(\lam_m,x_1)/(p_\Lambda(\lam_m)\rho_0)$.
+\end{corollary}
+
+\begin{remark}[Variance]\label{rem:variance}
+If $F_j$ factors as $a(\lam)b(x_1)$ on the support of a packet and the lanes' densities agree, the estimate is
+$\frac{b}{\rho}\cdot\frac1C\sum_m a(\lam_m)/p_\Lambda(\lam_m)$: the spectral integral is estimated with $C$ stratified
+wavelengths instead of one. The collapse estimator is the same expression with $C=1$. The variance of the spectral
+factor therefore drops by at least the factor $C$ of independent samples and by more for smooth spectra, the gain of
+stratification. Section~\ref{sec:results} measures $4.3$ to $4.6$ for $C=4$.
+\end{remark}
+
+\section{Several roots: families and closure}\label{sec:closure}
+With a normal-mapped or curved interface, $\Phi_\lam$ is not one-to-one near fold caustics: $x_1$ is seen through
+several surface points. Each root is a different light path, so the object to be estimated is a sum over roots, and
+the reconnection has to say which root of wavelength $\lam_k$ belongs to which root of the hero. Newton's method
+started at the hero's root gives an answer, but not necessarily a symmetric one: started from the root it found, the
+search for the hero's wavelength may lead to a third point. Weights computed from such a pairing are wrong, because
+the set of hero choices that can produce a path is not the set the weights assume.
+
+\begin{definition}[Family, closure]
+Fix a packet and $x_1$. Let $N_j(s)$ denote the root for wavelength $\lam_j$ that the (deterministic) solver returns
+when started at the surface point $s$, if it converges. A tuple $(s_0,\dots,s_{C-1})$ of roots, $s_j$ a root for
+$\lam_j$, is a \emph{closed family} if $N_j(s_i)=s_j$ for all ordered pairs $i\neq j$.
+\end{definition}
+The implementation computes $s_k=N_k(s_0)$ for $k\geq1$ and then verifies the remaining ordered pairs: $C(C-1)=12$
+solves for $C=4$. If any solve fails or returns a different point, the sample is \emph{collapsed}: it contributes
+the ordinary hero-only estimate.
+
+\begin{lemma}[The verdict is a property of the family]\label{lem:verdict}
+If the test accepts a sample whose hero root is $s_0$, producing $(s_0,\dots,s_{C-1})$, then for every $i$ a sample
+with the same packet and $x_1$ whose hero is lane $i$ with root $s_i$ is accepted and produces the same tuple.
+Consequently every path (a wavelength of a packet together with one of its roots) is either reconnected for every
+hero choice that can produce it, or collapsed for every one.
+\end{lemma}
+\begin{proof}
+Starting from $s_i$, the solver computes $N_j(s_i)$ for $j\neq i$, which equals $s_j$ by closure, and then verifies
+ordered pairs $(i',j)$ of the same tuple, all of which hold by assumption. Conversely, if the test rejects from
+$s_0$ it cannot accept from a member $s_i$ of a closed family containing $s_0$, since that family would have been
+found and accepted from $s_0$ as well.
+\end{proof}
+
+\begin{theorem}[Unbiasedness with several roots]\label{thm:families}
+Let every sample apply (\ref{eq:estimator}) over the lanes of its family if the closure test accepts, with
+$\rho_k$ evaluated at the family's roots, and the hero-only estimate $F_j(\lam_0,x_1)/(p_\Lambda(\lam_0)\rho_0)$
+otherwise. Then $\E[\widehat I_j]=I_j$.
+\end{theorem}
+\begin{proof}
+Index paths by $y=(\lam,r,x_1)$ with $r$ a root, and let $c(y)\in\{0,1\}$ be the verdict of
+Lemma~\ref{lem:verdict}, a function of $y$ and the lane of $\lam$. Split $I_j=I_j^{1}+I_j^{0}$ into the integrals of
+$F_j$ over $\{c=1\}$ and $\{c=0\}$. On $\{c=1\}$ the paths decompose into closed families, within a family the
+correspondence between the lanes' roots is a bijection, and the proof of Theorem~\ref{thm:unbiased} applies with
+$\rho_k$ the density of the hero $\lam_k$ producing $x_1$ through its family root: the techniques that can produce
+a path are exactly its family's lanes, by Lemma~\ref{lem:verdict}. On $\{c=0\}$ the hero-only estimator is an
+ordinary importance-sampling estimator. The two estimators are applied on complementary events, so the expectations add.
+\end{proof}
+\noindent The test therefore serves two purposes: it rejects the neighbourhoods of folds where reconnection would be
+unreliable, and it does so symmetrically. In scenes with gentle waves it accepts $99\%$ of the samples
+(Section~\ref{sec:results}); when it rejects half of them, the estimator degrades gracefully towards the collapse and
+remains unbiased.
+
+\section{Densities, media, visibility and the suffix}\label{sec:jacobians}
+\begin{proposition}[Jacobians]\label{prop:jacobian}
+Let $(a,b)$ be orthonormal coordinates on the tangent plane of the interface at $s$, $t=t_\lam(s)$ with derivatives
+$t_a,t_b$, and $x=s+\tau t$. Let $d$ be the unit direction from the camera to $s$, $\ell=|s|$, $n_{\mathcal S}$ the
+plane normal, $z$ the camera axis and $K$ the number of pixels per unit area of the plane at distance one in front of
+the camera. Then
+\begin{equation}
+\frac{\dd p}{\dd A(s)}=K\,\frac{|d\cdot n_{\mathcal S}|}{\ell^2\,(d\cdot z)^3},\qquad
+\Gamma:=\bigl|\det\bigl[e_a+\tau t_a,\ e_b+\tau t_b,\ t\bigr]\bigr| ,
+\end{equation}
+\begin{equation}
+D_\lam=\frac{\dd p}{\dd A(s)}\cdot\frac1\Gamma\ \ \text{(medium case)},\qquad
+D_\lam=\frac{\dd p}{\dd A(s)}\cdot\frac{|t\cdot n_1|}{\Gamma}\ \ \text{(surface case, normal $n_1$ at $x_1$)} .
+\end{equation}
+\end{proposition}
+\begin{proof}
+The first identity is the perspective projection: $\dd A(s)\,|d\cdot n_{\mathcal S}|/\ell^2$ is the solid angle, and
+a solid angle $\dd\omega$ around $d$ covers $K\dd\omega/(d\cdot z)^3$ pixels. For the second, $(a,b,\tau)\mapsto
+s(a,b)+\tau\,t(a,b)$ has the Jacobian matrix $[e_a+\tau t_a,\ e_b+\tau t_b,\ t]$, so $\dd V(x)=\Gamma\dd a\dd b\dd\tau$,
+which is the medium case. On a surface with normal $n_1$ the slab between the surface and its translate by
+$\dd\tau$ along $t$ has thickness $|t\cdot n_1|\dd\tau$, so $\dd A(x_1)=\Gamma\dd a\dd b/|t\cdot n_1|$.
+\end{proof}
+\noindent $\Gamma$ vanishes exactly at the folds; there $D_\lam$ is unbounded, which is the caustic seen from the
+camera. The derivatives $t_a,t_b$ include those of the normal field; for Snell's law with relative index $\eta$ and
+$c=-d\cdot n$, $t=\eta d+(\eta c-\sqrt{1-\eta^2(1-c^2)})\,n$ is differentiated in closed form.
+
+\paragraph{Participating media.} In front of the interface a lane's path exists only if the camera ray reaches $s_k$
+without a collision; $A_k$ is the probability of that event under the renderer's free-flight sampling and the lane's
+own transmittance enters $T_k$. Behind the interface the hero's segment is sampled, as stated in
+Section~\ref{sec:setting}, from the uniform mixture over the lanes, $P=\frac1C\sum_i\sigma_{s,i}e^{-\sigma_{s,i}\tau}$
+for a collision (scattering coefficients $\sigma_{s,i}$; absorption is applied analytically), evaluated at each
+lane's own distance $\tau_k$.
+
+\begin{lemma}[Deferred visibility]\label{lem:visibility}
+Let $V_k\in\{0,1\}$ indicate that both segments of lane $k$ (camera to $s_k$, $s_k$ to $x_1$) are unoccluded and that
+the camera ray's first intersection is $s_k$. The estimator with $Z=\sum_kV_k\rho_k$ and lanes with $V_k=0$ omitted is
+unbiased, and it may be evaluated by running the whole sample with the provisional sum $Z'=\sum_k\rho_k$ and
+multiplying every lane's accumulated contribution by $Z'/Z$ afterwards.
+\end{lemma}
+\begin{proof}
+A lane with $V_k=0$ has no path through $x_1$: $F_j$ vanishes for it and, as a hero, it has zero density of
+producing $x_1$ through $s_k$, so it belongs neither to the numerator nor to $Z$; $V$ is a property of the family,
+hence Theorem~\ref{thm:families} applies. Every contribution a sample makes after $x_1$ is linear in the lane's
+prefix weight $G_m/Z$, so a common factor can be applied at the end. Random decisions taken meanwhile with the
+provisional weights (Russian roulette, splitting) are compensated by their own probabilities whatever those are.
+\end{proof}
+\noindent Deferral matters on a GPU: the visibility rays are traced where few values are live
+(Section~\ref{sec:implementation}).
+
+\begin{lemma}[Shared suffix]\label{lem:suffix}
+Let the continuation at $x_1$ (light sampling and scattering direction, with their MIS weights) be sampled from
+densities that depend on the hero's direction $\omega_0$ only, and let lane $m$ evaluate the scattering function with
+its own direction, $\widehat S_m=f_s(x_1,\omega_m,\omega')\widehat L_i/\pi(\omega'\mid\omega_0)$. If
+$\pi(\cdot\mid\omega_0)>0$ wherever $f_s(x_1,\omega_m,\cdot)\,L_i\neq0$ for every lane, then
+$\E[\widehat S_m\mid x_1,u]=S_{\lam_m}(x_1)$.
+\end{lemma}
+\begin{proof} Importance sampling with a density that covers the support of the integrand; MIS weights that are
+functions of $\omega'$ form the same partition of unity for every lane. \end{proof}
+\noindent The condition holds for scattering functions without a singular part (rough surfaces, phase functions).
+A vertex with a specular lobe is not a reconnection vertex; the path continues to the next one, or collapses.
+
+\section{Solving for the roots}\label{sec:solver}
+For wavelength $\lam_k$ with relative index $\eta_k$ we solve $r(s;\eta_k)=t_{\eta_k}(s)-\frac{x_1-s}{|x_1-s|}=0$ for
+$s$ on the interface, as two equations obtained by projecting $r$ onto a fixed basis orthogonal to the hero's
+refracted direction, by Newton's method started at the hero's root.
+\begin{proposition}[Existence, uniqueness, convergence]\label{prop:newton}
+Let $s_0$ be a root for $\eta_0$ with nonsingular Jacobian $J=\partial r/\partial s$, that is $\Gamma\neq0$. Then
+there are a neighbourhood of $\eta_0$ and a unique $C^1$ curve $s(\eta)$ of roots through $s_0$, with
+$s'(\eta)=-J^{-1}\partial r/\partial\eta$. If $\beta\geq\|J^{-1}\|$ and $\gamma$ bounds the Lipschitz constant of $J$
+near $s_0$, Newton's method started at $s_0$ converges quadratically to $s(\eta)$ whenever
+$\beta^2\gamma\,\|r(s_0;\eta)\|\leq\frac12$.
+\end{proposition}
+\begin{proof} The implicit function theorem, and the Newton--Kantorovich theorem with the first step bounded by
+$\beta\|r(s_0;\eta)\|$. \end{proof}
+\noindent Since $\|r(s_0;\eta)\|=O(|\eta-\eta_0|)$ and water has $|\eta-\eta_0|<0.012$, the condition fails only
+close to folds, where the closure test rejects the sample anyway. All quantities are computed relative to the camera:
+in world coordinates a thousand units from the origin the single-precision step of the solver did not reach its
+tolerance in a third of the samples.
+
+\section{Implementation}\label{sec:implementation}
+We implemented the method in the offline renderer of SpectralGI, a spectral GPU path tracer (OptiX, $C=4$) whose
+adaptive integrator assigns to every image tile either guided path tracing or a bidirectional estimator. Path-traced
+tiles reconnect; the rest of the image keeps the collapse, and lanes whose film point falls outside the
+reconnecting pixels are dropped, the same rule as at the image border, so $q$ is the sampling density of the
+reconnecting pixels and Theorem~\ref{thm:unbiased} applies to each of them.
+\begin{itemize}
+\item \emph{Start.} When the camera ray, still in air and carrying the whole packet, refracts into water, the path
+records the interface point and continues with a wavelength-independent throughput; its free flight samples the
+uniform mixture of the lanes.
+\item \emph{Resolve.} At the next scattering vertex the roots are solved and tested ($12$ solves), film points,
+Jacobians and densities are evaluated per lane, and the path continues with the per-lane weights $C\,G_m/Z'$. The
+scattering function at $x_1$ is evaluated per lane with its own direction; photon merges and connections at $x_1$
+do the same.
+\item \emph{Validate and splat.} After the sample, two visibility rays per lane implement
+Lemma~\ref{lem:visibility}, and each lane's accumulated radiance is splatted with the pixel filter at $p_m$.
+Path-traced pixels receive an image of splats that is folded into their iteration estimate.
+\item \emph{Register pressure.} Values that are live across a ray-tracing call are saved and restored by the OptiX
+runtime. Keeping the per-sample reconnection state ($\approx45$ values) in registers made every path-traced sample
+$1.8$ times slower even when nothing reconnected; the state lives in a local array instead, the program is compiled
+in two variants (with and without reconnection), and visibility is deferred to a point where little is live.
+\item \emph{Statistics.} An adaptive renderer needs the per-sample variance of a pixel. With splats, a pixel's
+estimate averages lanes of all nearby samples, and the spread of its own samples overstates what more samples
+would remove. We accumulate even and odd samples in two splat images and use
+$\mathrm{Var}(E-O)=V_e(1/k_e+1/k_o)$ for the two half-estimates $E$, $O$.
+\item \emph{Switching off.} After four samples per pixel a job in which fewer than $0.5\%$ of the samples
+reconnected continues without the reconnection variant, which costs $13\%$ per sample when it has nothing to do.
+\end{itemize}
+
+\section{Results}\label{sec:results}
+\paragraph{Reference implementation.} \texttt{reference/recon\_ref.cpp} (about 300 lines of C++, forward-mode
+differentiation, no dependencies) renders a canonical scene: a pinhole camera above a normal-mapped water surface
+looks at a diffuse floor with a fine stripe pattern of three spectral reflectances, through absorbing water; three
+sensor channels. Its three estimators (one wavelength per sample as ground truth, HWSS with collapse, and
+(\ref{eq:estimator}) with the closure test and the collapse as fallback) are compared per pixel and channel.
+Table~\ref{tab:reference} lists, for $1024$ samples per pixel against a reference of $8192$: the share of
+reconnected samples, the mean film displacement of a lane, the ratio of the per-sample relative variances of collapse
+and reconnection, and the root mean square of the standardised errors $z=(\widehat I-I_{\text{ref}})/\text{s.e.}$
+over all pixels and channels, which is $1$ for an unbiased estimator with correctly estimated variance.
+\begin{table}[h]\centering
+\begin{tabular}{lrrrr}\toprule
+scene & reconnected & lane shift (px) & variance ratio & rms $z$ \tabularnewline\midrule
+water, waves & $98.97\%$ & $0.57$ & $4.27$ & $1.001$ \tabularnewline
+water, flat surface & $100\%$ & $0.48$ & $4.57$ & $1.002$ \tabularnewline
+$8\times$ dispersion, waves & $95.39\%$ & $4.04$ & $3.03$ & $0.999$ \tabularnewline
+$8\times$ dispersion, $4\times$ waves & $46.44\%$ & $3.03$ & $1.48$ & $1.009$ \tabularnewline\bottomrule
+\end{tabular}
+\caption{Reference implementation, $256\times144$ pixels, $C=4$. The image totals of all three channels agree with
+the reference within $1.7$ standard errors in every row.}\label{tab:reference}
+\end{table}
+The variance ratio exceeds $C$ for water, as Remark~\ref{rem:variance} predicts. With an exaggerated dispersion the
+lanes are four pixels apart, some leave the film, and their share of the weight is lost; with steep waves half of
+the samples sit near folds, fail the closure test and fall back to the collapse. The estimator stays unbiased
+throughout. The scene is deliberately cheap ($30$\,ns per path), so the twelve solves dominate its run time
+($14$ to $21$ times the cost of a collapsed sample); it is a correctness and variance reference, not a timing one.
+
+\paragraph{Production renderer.} Table~\ref{tab:production} compares the adaptive integrator of SpectralGI with the
+reconnection switched off and on (same build, same settings, $640\times360$, $60$\,s on an RTX~5060 Laptop GPU) on
+two captured game scenes in which water seen from above fills much of the image. The error is the renderer's
+estimate of the relative mean squared error from the per-pixel variance of its iteration estimates.
+\begin{table}[h]\centering
+\begin{tabular}{lrrr}\toprule
+scene & relMSE, collapse & relMSE, reconnection & reconnected samples \tabularnewline\midrule
+coast (sea from a cliff) & $0.0409$ & $0.0231$ & $85.3\%$ \tabularnewline
+forest lake & $0.0139$ & $0.0051$ & $6.0\%$ \tabularnewline\bottomrule
+\end{tabular}
+\caption{Production renderer at equal time.}\label{tab:production}
+\end{table}
+On the lake only $6\%$ of the samples reconnect, but they belong to the pixels that dominated the error.
+A reconnected sample costs more than a collapsed one ($1.5$ times on the coast at two samples per pixel and
+iteration); the gain in Table~\ref{tab:production} is net of that. In a controlled pool scene the images with and
+without reconnection agree to $0.1\%$ per channel. Where water is absent or seen only through glass, less than
+$0.5\%$ of the samples reconnect and the variant is switched off after the first four samples per pixel.
+
+\section{Limitations and future work}
+The method as implemented handles one chain: a camera ray that enters the dispersive medium from air and scatters
+there. Light paths still split into single-wavelength branches at the interface, so caustics seen from inside the
+medium keep the cost of dispersion; the same construction applied to light paths, with the emission density in
+place of the film density, is the natural next step. Two interfaces in a row (a pane of glass) displace the lanes by
+about a tenth of a pixel and would allow a pixel-local variant without splatting. A vertex $x_1$ with a lobe
+narrower than the angular spread of the lanes satisfies Lemma~\ref{lem:suffix} but gains little. The closure test
+costs $C(C-1)$ solves; a certificate from derivative bounds (the hypothesis of Proposition~\ref{prop:newton} holding
+on a ball that contains the family) could replace most of them. Finally, splatting needs an image-sized buffer and
+makes per-pixel statistics less direct, as discussed in Section~\ref{sec:implementation}.
+
+\section{Conclusion}
+A hero wavelength packet does not have to end at the first dispersive refraction. Reconnecting every wavelength to
+the hero's first scattering vertex keeps the packet for the rest of the path, at the price of a few Newton solves
+and a splat, and the estimator is an instance of multiple importance sampling over the choice of the hero whose
+normalisation is shared by the packet. The closure test extends it to interfaces with caustic folds without
+giving up unbiasedness. For water seen from above, the most common dispersive view of our application, it removes
+most of the colour noise that dispersion used to add.
+
+\begin{thebibliography}{99}\small
+\bibitem{Hanika15} J.~Hanika, M.~Droske, L.~Fascione. Manifold next event estimation. \emph{Computer Graphics Forum}
+(Proc. EGSR) 34(4), 2015.
+\bibitem{Jakob12} W.~Jakob, S.~Marschner. Manifold exploration: a Markov chain Monte Carlo technique for rendering
+scenes with difficult specular transport. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 31(4), 2012.
+\bibitem{Kettunen15} M.~Kettunen, M.~Manzi, M.~Aittala, J.~Lehtinen, F.~Durand, M.~Zwicker. Gradient-domain path
+tracing. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 34(4), 2015.
+\bibitem{Lin22} D.~Lin, M.~Kettunen, B.~Bitterli, J.~Pantaleoni, C.~Yuksel, C.~Wyman. Generalized resampled
+importance sampling: foundations of ReSTIR. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 41(4), 2022.
+\bibitem{Petitjean18} V.~Petitjean, P.~Bauszat, E.~Eisemann. Spectral gradient sampling for path tracing.
+\emph{Computer Graphics Forum} (Proc. EGSR) 37(4), 2018.
+\bibitem{PBRT4} M.~Pharr, W.~Jakob, G.~Humphreys. \emph{Physically Based Rendering: From Theory to Implementation},
+4th edition. MIT Press, 2023.
+\bibitem{Veach97} E.~Veach. \emph{Robust Monte Carlo Methods for Light Transport Simulation}. PhD thesis, Stanford
+University, 1997.
+\bibitem{Veach95} E.~Veach, L.~Guibas. Optimally combining sampling techniques for Monte Carlo rendering.
+\emph{Proc. SIGGRAPH}, 1995.
+\bibitem{Wilkie14} A.~Wilkie, S.~Nawaz, M.~Droske, A.~Weidlich, J.~Hanika. Hero wavelength spectral sampling.
+\emph{Computer Graphics Forum} (Proc. EGSR) 33(4), 2014.
+\bibitem{Zeltner20} T.~Zeltner, I.~Georgiev, W.~Jakob. Specular manifold sampling for rendering high-frequency
+caustics and glints. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 39(4), 2020.
+\end{thebibliography}
+\end{document}

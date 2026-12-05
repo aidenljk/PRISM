@@ -1,0 +1,9 @@
+*.exe
+*.o
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.ppm
+bench/out/

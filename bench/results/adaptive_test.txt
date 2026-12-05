@@ -1,0 +1,24 @@
+### AdaptiveTest -Dscene=room -Dms=15000
+REF   20967 it  rgb 0.1840 0.1736 0.1606  ratio 1.0000 1.0000 1.0000  median rel.err/pixel 0.0231  relMSE vs ref 0.00000
+PT     5447 it  rgb 0.1840 0.1736 0.1606  ratio 1.0002 1.0002 1.0003  median rel.err/pixel 0.0449  relMSE vs ref 0.00102
+BPT   14374 it  rgb 0.1840 0.1736 0.1606  ratio 1.0001 1.0001 1.0002  median rel.err/pixel 0.0570  relMSE vs ref 0.00255
+VCM    9738 it  rgb 0.1839 0.1734 0.1605  ratio 0.9993 0.9993 0.9995  median rel.err/pixel 0.0664  relMSE vs ref 0.00348
+AC     4018 it  rgb 0.1839 0.1735 0.1605  ratio 0.9996 0.9995 0.9994  median rel.err/pixel 0.0340  relMSE vs ref 0.00123
+     tile-local: 3896 image iterations (measuring ones excluded); tiles bidirectional 0 / path traced 70 (mean 5.84 samples/iteration); cost 0.0353 ms per PT sample, 0.222 ms per bidirectional pixel; sun disc guided yes; PT caustic merging off (0 pure caustic photons per pass); decision 52: 0/70 tiles bidirectional (+0 / -0), path-traced tiles 5.84 samples/iteration, 32768 light paths per pass (ch
+     tile-local: 5110 image iterations (measuring ones excluded); tiles bidirectional 0 / path traced 70 (mean 5.44 samples/iteration); cost 0.0363 ms per PT sample, 0.184 ms per bidirectional pixel; sun disc guided yes; PT caustic merging off (0 pure caustic photons per pass); decision 49: 0/70 tiles bidirectional (+0 / -0), path-traced tiles 5.44 samples/iteration, 32768 light paths per pass; pe
+### AdaptiveTest -Dscene=pool -Dms=15000
+REF   39791 it  rgb 0.3372 0.9297 1.1100  ratio 1.0000 1.0000 1.0000  median rel.err/pixel 0.6089  relMSE vs ref 0.00000
+PT     9427 it  rgb 0.3447 0.9469 1.1370  ratio 1.0224 1.0185 1.0243  median rel.err/pixel 0.0060  relMSE vs ref 1.04642
+BPT   11082 it  rgb 0.3100 0.8600 1.0153  ratio 0.9194 0.9251 0.9147  median rel.err/pixel 0.0257  relMSE vs ref 39.93095
+VCM   11043 it  rgb 0.3412 0.9398 1.1264  ratio 1.0119 1.0109 1.0148  median rel.err/pixel 0.2030  relMSE vs ref 4.60234
+AC     2968 it  rgb 0.3397 0.9365 1.1234  ratio 1.0075 1.0073 1.0121  median rel.err/pixel 0.0092  relMSE vs ref 4.27815
+     tile-local: 2886 image iterations (measuring ones excluded); tiles bidirectional 0 / path traced 70 (mean 1.00 samples/iteration); cost 0.0948 ms per PT sample, 0.505 ms per bidirectional pixel; sun disc guided yes; PT caustic merging on (47149 pure caustic photons per pass); decision 32: 0/70 tiles bidirectional (+0 / -0), path-traced tiles 1.00 samples/iteration, 131072 light paths per pass
+     tile-local: 5317 image iterations (measuring ones excluded); tiles bidirectional 68 / path traced 2 (mean 3.00 samples/iteration); cost 0.183 ms per PT sample, 0.114 ms per bidirectional pixel; sun disc guided yes; PT caustic merging off (0 pure caustic photons per pass); decision 175: 68/70 tiles bidirectional (+7 / -0), path-traced tiles 3.00 samples/iteration, 32768 light paths per pass; p
+### AdaptiveTest -Dscene=pool -Dunder=true -Dms=15000
+REF   47124 it  rgb 0.7265 1.7673 2.0675  ratio 1.0000 1.0000 1.0000  median rel.err/pixel 0.5688  relMSE vs ref 0.00000
+PT    11803 it  rgb 0.7267 1.7724 2.0750  ratio 1.0003 1.0029 1.0037  median rel.err/pixel 0.4557  relMSE vs ref 0.93771
+BPT   11602 it  rgb 0.7283 1.7657 2.0490  ratio 1.0025 0.9991 0.9911  median rel.err/pixel 0.5954  relMSE vs ref 5.88527
+VCM   10912 it  rgb 0.7235 1.7573 2.0570  ratio 0.9959 0.9943 0.9949  median rel.err/pixel 0.2067  relMSE vs ref 3.59657
+AC      284 it  rgb 0.7260 1.7646 2.0564  ratio 0.9994 0.9985 0.9947  median rel.err/pixel 0.0171  relMSE vs ref 3.34606
+     tile-local: 255 image iterations (measuring ones excluded); tiles bidirectional 3 / path traced 67 (mean 1.99 samples/iteration); cost 0.761 ms per PT sample, 2.91 ms per bidirectional pixel; sun disc guided yes; PT caustic merging on (376765 pure caustic photons per pass); decision 5: 3/70 tiles bidirectional (+0 / -0), path-traced tiles 1.99 samples/iteration, 1048576 light paths per pass (
+     tile-local: 5961 image iterations (measuring ones excluded); tiles bidirectional 69 / path traced 1 (mean 6.00 samples/iteration); cost 0.0252 ms per PT sample, 0.115 ms per bidirectional pixel; sun disc guided yes; PT caustic merging off (0 pure caustic photons per pass); decision 159: 69/70 tiles bidirectional (+1 / -1), path-traced tiles 6.00 samples/iteration, 32768 light paths per pass; 

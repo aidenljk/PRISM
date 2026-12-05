@@ -1,0 +1,10 @@
+### coast SPECTRALGI_RECONNECT=0 (60 s, 640x360, Adaptive consistent, water dispersion on)
+PROMO RENDER ab-coast-0 done in 61 s (noise 0.2480 relMSE 0.04086 MAPE 0.1119)
+### coast SPECTRALGI_RECONNECT=1 (60 s, 640x360, Adaptive consistent, water dispersion on)
+PROMO RENDER ab-coast-1 done in 61 s (noise 0.1794 relMSE 0.02314 MAPE 0.0921)
+[SpectralGI] adaptive: 85.31% of the path-traced samples reconnected - wavelength reconnection in 920 of 920 tiles
+### lake SPECTRALGI_RECONNECT=0 (60 s, 640x360, Adaptive consistent, water dispersion on)
+PROMO RENDER ab-lake-0 done in 61 s (noise 0.1263 relMSE 0.01393 MAPE 0.0444)
+### lake SPECTRALGI_RECONNECT=1 (60 s, 640x360, Adaptive consistent, water dispersion on)
+PROMO RENDER ab-lake-1 done in 61 s (noise 0.1104 relMSE 0.005069 MAPE 0.0421)
+[SpectralGI] adaptive: 6.00% of the path-traced samples reconnected - wavelength reconnection in 920 of 920 tiles

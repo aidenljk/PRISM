@@ -1,0 +1,358 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,microtype}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\dd}{\,\mathrm{d}}
+\title{Tile-Local Adaptive Estimator Selection\\ with Unbiased Iteration Averaging and Optimal Allocation}
+\author{Logic\thanks{SpectralGI project, \url{https://github.com/aidenljk/SpectralGI}. Reference code and data:
+\url{https://github.com/aidenljk/PRISM}.}}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+No single light transport estimator is efficient everywhere in an image: path tracing wins on directly lit surfaces,
+bidirectional estimators and photon merging win on caustics and hard indirect light, and each costs differently.
+We describe an offline GPU integrator that decides per image tile which estimator runs, how many samples per pixel
+it takes and how many light paths the iteration traces, from variances and costs it measures while rendering.
+Three results make the scheme sound and predictable. First, the image is the plain average of per-iteration
+estimates, each conditionally unbiased given the past; we show that this average is unbiased for any adaptation
+rule, with a martingale variance identity, whereas pooling the samples is biased. Second, estimators with different
+technique sets coexist in one image because every pixel keeps a partition of unity over its own techniques, and
+caustic paths are assigned to photon estimators by a partition of path space. Third, the allocation minimises
+error times cost: sample counts obey a closed-form square-root law that accounts for fixed costs, and the discrete
+choice of estimators is solved to global optimality by a one-dimensional scan over a Lagrange multiplier. A
+reference program verifies the statements; in the production renderer the adaptive integrator matches or beats
+the best fixed integrator on every test scene.
+\end{abstract}
+
+\section{Introduction}
+Robust integrators combine many sampling techniques by multiple importance sampling (MIS) \cite{Veach95}:
+bidirectional path tracing \cite{Veach97}, vertex connection and merging (VCM) \cite{Georgiev12,Hachisuka12} and their
+volumetric extension \cite{Krivanek14}. Robustness has a price. A VCM iteration traces a light path per pixel,
+stores and merges photons and evaluates dozens of connections, and on the large part of most images where unidirectional
+path tracing with next event estimation is already good, that work is wasted. Recent work therefore makes the
+combination \emph{efficiency aware}: techniques are enabled, and their sample counts chosen, by estimated variance
+and cost \cite{Grittmann22,Rath22,Grittmann18}.
+
+We follow this line with a design aimed at a GPU megakernel renderer, where the unit of work is a launch over many
+pixels and the cheapest decision is \emph{which program a tile of pixels runs}. Every $16\times16$ tile runs, in a
+given iteration, one of two estimators:
+\begin{itemize}
+\item \emph{PT}: guided path tracing with $k$ samples per pixel, in which paths that end in a specular chain to a
+small light are owned by photon estimators (surface and volume merging, connections, light tracing);
+\item \emph{BD}: a guided bidirectional estimator (VCM, or bidirectional path tracing in an unbiased setting).
+\end{itemize}
+One light pass of $N$ paths per iteration serves both. The integrator measures the variance of both estimators in
+every tile and the cost of every launch, and chooses the mode of every tile, the $k$ of every PT tile and $N$.
+
+Adaptation raises three questions, and the paper answers each with a statement that can be proved and checked.
+\emph{Does adaptation bias the image?} It does if samples are pooled; it does not if iteration estimates are
+averaged (Section~\ref{sec:accumulation}). \emph{Can neighbouring tiles run different estimators?} Yes, if splatting
+techniques respect the technique set of the receiving pixel (Section~\ref{sec:sets}). \emph{What is the best
+allocation?} The minimiser of error times cost, which has a closed form in the sample counts and a decomposition
+over tiles in the modes (Section~\ref{sec:allocation}). Section~\ref{sec:statistics} describes how the model
+parameters are measured, Section~\ref{sec:implementation} the implementation, Section~\ref{sec:results} the results.
+
+\section{Related work}
+\paragraph{Bias of adaptive sampling.} Kirk and Arvo \cite{Kirk91} showed that choosing sample counts from the
+samples themselves biases the pooled estimate, and proposed a two-stage remedy that discards the pilot samples.
+Adaptive sampling and reconstruction methods \cite{Zwicker15} usually accept the bias. Our accumulation discards
+nothing and is unbiased for any number of stages.
+\paragraph{Efficiency-aware estimators.} Lightweight photon mapping \cite{Grittmann18} restricts merging to paths
+where it helps. Efficiency-aware MIS \cite{Grittmann22} chooses, per pixel, the number of light paths and whether to
+merge, from second moments and a cost model; EARS \cite{Rath22} optimises Russian roulette and splitting by the same
+efficiency criterion. We share the criterion (variance times cost). Our contributions are the accumulation
+theorem, tile-wise estimator \emph{selection} with exact weights across tiles, the decomposition of the variance into
+a shared and a per-sample part, and an allocation solved to global optimality rather than by local updates.
+\paragraph{Guiding.} Both estimators sample directions from mixtures of the BSDF with learned distributions
+\cite{Vorba14,Mueller17,Rath20}. The tables are frozen within an iteration, so guiding is covered by
+Theorem~\ref{thm:martingale}.
+\paragraph{Progressive photon mapping.} The merging radius shrinks over the iterations \cite{Hachisuka08,Knaus11};
+we restate the rates for the averaged estimator in Proposition~\ref{prop:radius}.
+
+\section{Accumulation: averaging iteration estimates}\label{sec:accumulation}
+Rendering proceeds in iterations $i=1,2,\dots$ Let $\F_i$ be the $\sigma$-algebra generated by all random numbers
+used up to iteration $i$, including iterations that only measure. Before iteration $i$ the integrator fixes a
+\emph{configuration} $\theta_i$: the mode and sample count of every tile, the number of light paths, the guiding
+tables, the merging radii. $\theta_i$ is $\F_{i-1}$-measurable. Iteration $i$ produces for every pixel $p$ one
+estimate $X_i(p)$; in a PT tile it is the mean of the pixel's $k$ samples plus its photon terms. The image after
+$n$ iterations is
+\begin{equation}
+\bar X_n(p)=\frac1n\sum_{i=1}^nX_i(p).
+\end{equation}
+\begin{theorem}[Unbiased accumulation]\label{thm:martingale}
+Suppose every admissible configuration yields a conditionally unbiased estimate,
+$\E[X_i(p)\mid\F_{i-1}]=I(p)$. Then for every fixed $n$:
+(i) $\E[\bar X_n(p)]=I(p)$;
+(ii) $\Var[\bar X_n(p)]=\frac1{n^2}\sum_{i=1}^n\E\bigl[\Var(X_i(p)\mid\F_{i-1})\bigr]$;
+(iii) if $\sum_i\E[\Var(X_i\mid\F_{i-1})]/i^2<\infty$, then $\bar X_n(p)\to I(p)$ almost surely.
+If instead $\E[X_i(p)\mid\F_{i-1}]=I(p)+b_i(p)$ with $b_i\to0$ in $L^1$, then $\E[\bar X_n(p)]\to I(p)$.
+\end{theorem}
+\begin{proof}
+$D_i=X_i-I$ is a martingale difference sequence: $\E[D_i\mid\F_{i-1}]=0$. (i) is the tower property. For (ii),
+$\E[D_iD_j]=\E[D_i\,\E[D_j\mid\F_{j-1}]]=0$ for $i<j$, so the cross terms vanish and
+$\E[D_i^2]=\E[\Var(X_i\mid\F_{i-1})]$. (iii) is the strong law for martingales with
+$\sum_i\E[D_i^2]/i^2<\infty$. The last statement is the Ces\`aro mean of $\E[b_i]$.
+\end{proof}
+\noindent Nothing is assumed about how $\theta_i$ depends on the past. Mode switches, sample counts chosen from noisy
+variance estimates, guides trained on earlier samples and measuring iterations that never enter the image are all
+covered. The variance identity (ii) says that the error of the image is the average of the conditional variances
+of the configurations actually used: the quantity the allocation of Section~\ref{sec:allocation} minimises.
+
+\begin{proposition}[Pooling is biased]\label{prop:pooling}
+Let $Y_1,Y_2,\dots$ be i.i.d.\ Bernoulli$(\tfrac12)$ samples of a pixel. Take one sample, then four more if
+$Y_1=1$ and one more if $Y_1=0$, and average all samples. The expectation is $0.425$, not $0.5$.
+\end{proposition}
+\begin{proof} $\tfrac12\cdot\frac{1+4\cdot\frac12}{5}+\tfrac12\cdot\frac{0+\frac12}{2}=0.3+0.125$. \end{proof}
+\noindent In the pooled mean, samples already drawn change the weight of later ones. Averaging the two stage
+estimates instead gives $\tfrac12(\tfrac12+\tfrac12)$ exactly, as Theorem~\ref{thm:martingale} states. The price is a
+weighting that is not variance-optimal when configurations differ in quality; it is small once the allocation has
+settled, and inverse-variance weights estimated from the samples would reintroduce the bias.
+\begin{remark}[Stopping]
+Theorem~\ref{thm:martingale} is for a fixed $n$. Stopping when an error estimate falls below a threshold is a
+data-dependent stopping time, for which $\E[\bar X_\tau]=I$ does not hold in general. A sample or time budget has no
+such effect; the error threshold is offered as a practical rule.
+\end{remark}
+
+\section{Tiles with different estimators}\label{sec:sets}
+A bidirectional estimator contains techniques that deposit light at pixels other than the one that started the
+sample: light tracing, and with a pixel filter every connection to the camera. If a neighbouring tile runs path
+tracing, which of them accounts for a path that both could produce?
+\begin{theorem}[Per-pixel partition of unity]\label{thm:sets}
+Let every pixel $p$ have a technique set $\mathcal{T}(p)$, fixed before the iteration, and for every path $\bar x$
+weights $w_t^{(p)}(\bar x)\geq0$, $t\in\mathcal{T}(p)$, with $\sum_{t\in\mathcal{T}(p)}w_t^{(p)}(\bar x)=1$ whenever
+the measurement contribution $f_p(\bar x)\neq0$, and $w_t^{(p)}(\bar x)=0$ where technique $t$ has zero density.
+If a sample of technique $t$ contributes $w_t^{(p)}f_p/\pi_t$ to pixel $p$ exactly when $t\in\mathcal{T}(p)$, then
+the iteration estimate of every pixel is unbiased, whatever the sets of the other pixels are.
+\end{theorem}
+\begin{proof}
+$\E[X(p)]=\sum_{t\in\mathcal{T}(p)}\int w_t^{(p)}f_p\dd\mu=\int f_p\dd\mu$; the estimate of $p$ involves only the
+weights with superscript $p$.
+\end{proof}
+\noindent In the implementation a light-tracing splat reaches a pixel only if the pixel's tile is bidirectional,
+and a PT pixel uses the weights of path tracing with next event estimation, which sum to one without light tracing.
+A light pass shared by all tiles is therefore harmless.
+
+\paragraph{Photon-owned caustics.} In PT tiles, paths whose last non-specular vertex $y$ is followed by one or more
+specular events and then a small light (sun, moon, lamp) have a very small probability under path tracing. They are
+assigned to estimators over \emph{pure caustic photons}, by cases on $y$: a surface point (merging at $y$); a
+medium point reached straight from a surface point $x$ (connection of $x$ to the photon, MIS with merging at $x$); a
+medium point seen directly by the camera (light tracing, MIS with path tracing); a medium point behind a specular
+event or another medium point (volume merging). Every path has exactly one last non-specular vertex, so the cases
+partition the paths, each case has weights summing to one, and the path tracer's own hits of these paths take
+weight zero. The PT estimate is then consistent rather than unbiased.
+\begin{proposition}[Radius schedules]\label{prop:radius}
+Let iteration $i$ merge with a $d$-dimensional kernel of radius $r_i$, $r_i^d=r_1^d\,i^{\alpha-1}$, $0<\alpha<1$,
+bias $O(r_i^2)$ and variance $O(1/r_i^d)$. Then the averaged estimate has variance $O(n^{-\alpha})$ and bias
+$O(n^{2(\alpha-1)/d})$, and the mean squared error decays fastest for $\alpha=2/3$ on surfaces ($d=2$) and
+$\alpha=4/7$ in volumes ($d=3$).
+\end{proposition}
+\begin{proof}
+By Theorem~\ref{thm:martingale}(ii) the variance is $n^{-2}\sum_iO(i^{1-\alpha})=O(n^{-\alpha})$. The bias is
+$n^{-1}\sum_iO(i^{2(\alpha-1)/d})=O(n^{2(\alpha-1)/d})$. Equating the exponents of variance and squared bias,
+$-\alpha=4(\alpha-1)/d$, gives $\alpha=4/(d+4)$.
+\end{proof}
+
+\section{Measuring variance and cost}\label{sec:statistics}
+\paragraph{Error measure.} For a tile $t$ and a mode we use the relative variance of one iteration estimate, summed
+over the tile's pixels, $R_t=\sum_{p\in t}\sum_cY_c\Var(X_c(p))/(\bar I(p)^2+\epsilon_t^2)$, with luminance weights
+$Y_c$ over the colour channels $c$ and $\epsilon_t$ a fraction of the tile's brightness. Weighting the channels'
+variances, instead of taking the variance of the luminance, keeps colour noise in the measure. The reference
+$\bar I(p)$ is the average of the two modes' means with equal weight, so that the mode with more samples does not
+define the truth.
+\paragraph{Variance components.} The $k$ samples of a PT pixel in one iteration share the iteration's wavelengths,
+photons and splats. Model the iteration estimate as $X=Z+\frac1k\sum_{s=1}^ke_s$ with $\E[e_s\mid Z]=0$,
+$\Var(Z)=V_Z$, $\Var(e_s)=V_e$. Then
+\begin{equation}\label{eq:components}
+\Var(X)=V_Z+\frac{V_e}{k},
+\end{equation}
+and only the second term is reduced by more samples per iteration.
+\begin{proposition}\label{prop:anova}
+The within-iteration sample variance $S_w^2=\frac1{k-1}\sum_s(x_s-\bar x)^2$ satisfies $\E[S_w^2]=V_e$, and
+$\Var(X)-V_e/k=V_Z$. With two half-estimates $E$, $O$ of $k_e$ and $k_o$ samples that share $Z$,
+$\E[(E-O)^2]=V_e(1/k_e+1/k_o)$.
+\end{proposition}
+\begin{proof} $Z$ cancels in $x_s-\bar x$ and in $E-O$; the rest is the usual computation for uncorrelated
+errors. \end{proof}
+\noindent Measuring iterations run PT with $k=2$ for this purpose. Where samples splat into neighbouring pixels
+(wavelength reconnection), the half-estimate form is used. The part of $V_Z$ due to photons falls with the number of
+light paths: with $N_i$ light paths in iteration $i$ and photon part $P_i$ of the estimate,
+$\E[N_i(P_i-\E P_i)^2]=A$ whatever the $N_i$ were, so $V_Z=V_{Z}^0+A/N$.
+\paragraph{Guards.} Sample variances say nothing about contributions that have not been sampled yet. Two modes
+estimate the same image, so their tile means must agree within their standard errors, which are taken from the
+spread of per-iteration \emph{tile} means (pixels of a tile are correlated through $Z$). A mode that is
+significantly darker is missing rare, large contributions and is excluded from the decision; path tracing must also
+have accumulated a minimum number of samples before it may take over a tile.
+\paragraph{Costs.} GPU events around the launches give the time per PT sample $c_{P}$, per bidirectional pixel
+$c_{B}$, per light path $c_u$ and a fixed overhead $c_0$ per iteration, as exponential moving averages. The light
+pass is charged to the modes at what each needs: PT tiles need caustic photons only, and the additional cost of a
+full pass arises as soon as one tile is bidirectional (a set-up cost).
+
+\section{Optimal allocation}\label{sec:allocation}
+Let $R(\theta)=\sum_tR_t$ be the error of one iteration and $C(\theta)$ its cost. By
+Theorem~\ref{thm:martingale}(ii) the error after a time $\mathcal{T}$ with a constant configuration is
+$R\,C/\mathcal{T}$. The allocation problem is
+\begin{equation}\label{eq:problem}
+\min_\theta\ R(\theta)\,C(\theta),\qquad
+R=\sum_{t\in\mathrm{PT}}\Bigl(V^0_{Z,t}+\frac{A_t}{N}+\frac{V_{e,t}}{k_t}\Bigr)+\sum_{t\in\mathrm{BD}}R^{B}_t,\quad
+C=c_0+c_uN+\sum_{t\in\mathrm{PT}}a_tk_t+\sum_{t\in\mathrm{BD}}b_t ,
+\end{equation}
+with $a_t=|t|\,c_P$, $b_t=|t|\,c_B$, over the modes, $k_t\in[1,k_{\max}]$ and $N\in[N_{\min},N_{\max}]$.
+\begin{theorem}[Square-root law]\label{thm:sqrt}
+For $R_0,C_0>0$ and $V_t,a_t>0$,
+\begin{equation}
+\min_{k>0}\Bigl(R_0+\sum_t\frac{V_t}{k_t}\Bigr)\Bigl(C_0+\sum_ta_tk_t\Bigr)
+=\Bigl(\sqrt{R_0C_0}+\sum_t\sqrt{V_ta_t}\Bigr)^2,\qquad
+k_t^\ast=\sqrt{\frac{V_t}{a_t}}\sqrt{\frac{C_0}{R_0}} .
+\end{equation}
+\end{theorem}
+\begin{proof}
+By the Cauchy--Schwarz inequality applied to the vectors
+$(\sqrt{R_0},\sqrt{V_1/k_1},\dots)$ and $(\sqrt{C_0},\sqrt{a_1k_1},\dots)$ the product is at least the right-hand
+side, with equality if and only if the vectors are parallel, $\sqrt{V_t/k_t}/\sqrt{a_tk_t}=\sqrt{R_0/C_0}$.
+\end{proof}
+\noindent The optimal number of samples of a tile does not depend on the other tiles' sample variances. It grows
+with the fixed cost $C_0$ of an iteration (overhead, light pass, bidirectional tiles), which more samples amortise,
+and falls with the variance $R_0$ that samples cannot reduce (shared wavelengths and photons). The light paths enter
+(\ref{eq:problem}) in the same form, $N^\ast=\sqrt{A/c_u}\sqrt{C_0/R_0}$ with $A=\sum_{\mathrm{PT}}A_t$. A renderer
+that takes one sample per pixel and iteration regardless of $C_0$ pays the overhead in full.
+\begin{theorem}[Scalarisation]\label{thm:lagrange}
+If $\theta^\ast$ minimises $R\,C$ over any set of configurations, then $\theta^\ast$ minimises
+$R(\theta)+\mu^\ast C(\theta)$ over the same set, where $\mu^\ast=R(\theta^\ast)/C(\theta^\ast)$.
+\end{theorem}
+\begin{proof}
+For any $\theta$, by the inequality of arithmetic and geometric means and optimality of $\theta^\ast$,
+$R(\theta)+\mu^\ast C(\theta)\geq2\sqrt{\mu^\ast R(\theta)C(\theta)}\geq2\sqrt{\mu^\ast R^\ast C^\ast}=2R^\ast
+=R^\ast+\mu^\ast C^\ast$.
+\end{proof}
+\noindent For a given multiplier the problem falls apart. $R+\mu C$ is a sum over tiles (given $N$), so every tile
+chooses on its own between
+\begin{equation}\label{eq:tile}
+\min_{k}\Bigl(V^0_{Z,t}+\frac{A_t}{N}+\frac{V_{e,t}}{k}+\mu a_tk\Bigr),\ \ k=\mathrm{clamp}\sqrt{\frac{V_{e,t}}{\mu a_t}},
+\qquad\text{and}\qquad R^B_t+\mu b_t ,
+\end{equation}
+and $N$ is a one-dimensional search. Every global minimiser of (\ref{eq:problem}) is among the configurations
+$\theta(\mu)$ obtained this way, by Theorem~\ref{thm:lagrange}.
+\paragraph{Algorithm.} (1) \emph{Scan:} for $\mu$ on a logarithmic grid and each candidate $N$, form
+$\theta(\mu)$ by (\ref{eq:tile}), evaluate $R\,C$ exactly, and polish with $\mu\leftarrow R/C$. (2) \emph{Set-up
+costs:} a cost that arises when any tile uses a technique class (the full light pass) is not separable; the scan is
+run once per subset of such classes, here two. (3) \emph{Stability:} the per-tile comparison carries a hysteresis in
+favour of the mode in force, sample counts move only when the optimum leaves a half-sample band, and a new
+configuration replaces the current one only if the model predicts a gain of $10\%$ (the statistics are noisy).
+The iteration $\mu\leftarrow R(\theta(\mu))/C(\theta(\mu))$ alone, which earlier versions of the renderer used
+(``each tile takes the option with the smaller $R_t/R+c_t/C$''), converges to a fixed point near its start; with
+discrete modes there can be several, and the scan picks the best.
+
+\section{Implementation}\label{sec:implementation}
+The integrator is the default offline mode of SpectralGI (OptiX, spectral with four hero wavelengths).
+\begin{itemize}
+\item \emph{Iteration.} One light pass (caustic photons only if no tile is bidirectional), then one launch per sample
+index over the PT tiles that still have samples to take, then the bidirectional tiles, then an accumulation pass that
+adds each pixel's iteration estimate to the image sums and to the statistics. A PT pixel takes one sample per thread
+and launch: with all $k$ samples in one thread's loop, threads fell out of step and a sample cost up to twice as much.
+\item \emph{Schedule.} Four measuring iterations with every tile bidirectional, sixteen with every tile path traced
+at $k=2$, then the first decision. Afterwards a measuring iteration runs every $8$ to $64$ image iterations (the
+interval doubles while decisions are stable): one checkerboard half of the tiles runs its \emph{other} mode, the
+half that is not measured idles. Measuring iterations do not enter the image, so a sample budget is a number of
+image iterations.
+\item \emph{Guiding.} Directional histograms in a spatial hash, trained from photons, importons and the path
+tracer's own radiance estimates during the first $256$ iterations, sampled in a defensive mixture with the BSDF
+(the mixture is positive wherever the BSDF sampling density is), frozen while an iteration runs.
+\item \emph{Wavelengths.} One hero packet per iteration, on a randomly shifted golden-ratio sequence, shared by
+light and camera paths: this is the main source of the shared variance $V_Z$ in (\ref{eq:components}).
+\item \emph{Film.} Camera rays that refract into water keep their packet by wavelength reconnection (companion
+paper), which splats into neighbouring PT pixels.
+\end{itemize}
+
+\section{Results}\label{sec:results}
+\paragraph{Reference program.} \texttt{reference/adaptive\_ref.cpp} checks the statements numerically.
+\emph{Accumulation:} for the two-stage example the pooled mean has expectation $0.425$ and the average of stage
+estimates $0.5$; with lognormal samples and sample counts driven by the running variance, the pooled mean is biased
+by $-0.175$ ($527$ standard errors over $2\cdot10^6$ runs) and the average of iteration means by $-0.0006$ ($1.4$
+standard errors). \emph{Allocation:} the closed form of Theorem~\ref{thm:sqrt} agrees with the numerical optimum; on
+$300$ random instances of ten tiles with a set-up cost, the scan is within $0.02\%$ on average ($0.16\%$ at most) of
+brute force over all $2^{10}$ mode assignments with optimal continuous variables, while a plain fixed-point
+iteration from an all-bidirectional start is $18\%$ worse on average and worse than the scan in $78$ instances.
+\emph{Components:} the estimators of Proposition~\ref{prop:anova} recover $V_e$ and $V_Z$ to three digits.
+\paragraph{Production renderer.} Table~\ref{tab:production} compares the adaptive integrator (consistent setting)
+with path tracing, bidirectional path tracing and VCM at equal time on
+three controlled scenes: a closed room lit only through a skylight (indirect light), a sunlit pool with waves seen
+from above (caustics seen through a refracting surface), and the same pool seen from under water. The number is the
+median over pixels of the relative standard error, from each estimator's own sample variance; lower is better.
+For the pool seen from above the statistic is not meaningful for path tracing and bidirectional path tracing (dashes):
+the caustic paths are so rare for them that most pixels have not sampled one, their sample variance sees only the
+sky light, and the bidirectional mean is $8\%$ low after $15$\,s: the situation the guards of
+Section~\ref{sec:statistics} exist for. The adaptive integrator's means agree with a path-traced reference of four
+times the render time to $0.1\%$ in the room and within the reference's noise (about $1\%$) in the pool.
+In the room every tile ends up path traced with $5$ to $6$ samples per iteration (Theorem~\ref{thm:sqrt}: the
+fixed cost of an iteration is amortised); under water three tiles stay bidirectional.
+\begin{table}[h]\centering
+\begin{tabular}{lrrrr}\toprule
+scene & PT & BPT & VCM & Adaptive \tabularnewline\midrule
+room (indirect light) & $0.045$ & $0.057$ & $0.066$ & $\mathbf{0.034}$ \tabularnewline
+pool from above & -- & -- & $0.203$ & $\mathbf{0.0092}$ \tabularnewline
+pool under water & $0.456$ & $0.595$ & $0.207$ & $\mathbf{0.017}$ \tabularnewline\bottomrule
+\end{tabular}
+\caption{Median relative standard error per pixel at equal time (15\,s, $160\times100$, RTX~5060 Laptop
+GPU).}\label{tab:production}
+\end{table}
+
+\section{Limitations}
+The model treats tiles as independent given the multiplier; splats and shared photons couple them, which the
+measured variances contain but the predictions for unmeasured configurations do not. Variance estimates of
+heavy-tailed estimators are unreliable; the guards of Section~\ref{sec:statistics} catch missing light, not every
+heavy tail. Averaging iteration estimates with equal weights gives away some efficiency early in a render, before
+the configuration has settled. Two estimators per tile are a coarse choice: per-pixel technique selection
+\cite{Grittmann22} is finer but does not map onto GPU launches as directly. Volumetric caustics seen from inside
+the medium remain slow; a camera-beam estimator \cite{Krivanek14} owned by the same partition is future work.
+
+\section{Conclusion}
+Adaptation and correctness need not be traded against each other. If the unit of accumulation is the iteration
+estimate, any decision rule keeps the image unbiased, and the remaining question, which rule, has a clean answer
+for the model of error times cost: a square-root law for continuous quantities and a scan over one multiplier for
+the discrete ones.
+
+\begin{thebibliography}{99}\small
+\bibitem{Georgiev12} I.~Georgiev, J.~K\v{r}iv\'anek, T.~Davidovi\v{c}, P.~Slusallek. Light transport simulation with
+vertex connection and merging. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH Asia) 31(6), 2012.
+\bibitem{Grittmann18} P.~Grittmann, A.~P\'erard-Gayot, P.~Slusallek, J.~K\v{r}iv\'anek. Efficient caustic rendering
+with lightweight photon mapping. \emph{Computer Graphics Forum} (Proc. EGSR) 37(4), 2018.
+\bibitem{Grittmann22} P.~Grittmann, \"O.~Yazici, I.~Georgiev, P.~Slusallek. Efficiency-aware multiple importance
+sampling for bidirectional rendering algorithms. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 41(4), 2022.
+\bibitem{Hachisuka08} T.~Hachisuka, S.~Ogaki, H.~W.~Jensen. Progressive photon mapping. \emph{ACM Trans. Graph.}
+(Proc. SIGGRAPH Asia) 27(5), 2008.
+\bibitem{Hachisuka12} T.~Hachisuka, J.~Pantaleoni, H.~W.~Jensen. A path space extension for robust light transport
+simulation. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH Asia) 31(6), 2012.
+\bibitem{Kirk91} D.~Kirk, J.~Arvo. Unbiased sampling techniques for image synthesis. \emph{Proc. SIGGRAPH}, 1991.
+\bibitem{Knaus11} C.~Knaus, M.~Zwicker. Progressive photon mapping: a probabilistic approach. \emph{ACM Trans.
+Graph.} 30(3), 2011.
+\bibitem{Krivanek14} J.~K\v{r}iv\'anek, I.~Georgiev, T.~Hachisuka, P.~V\'evoda, M.~\v{S}ik, D.~Nowrouzezahrai,
+W.~Jarosz. Unifying points, beams, and paths in volumetric light transport simulation. \emph{ACM Trans. Graph.}
+(Proc. SIGGRAPH) 33(4), 2014.
+\bibitem{Mueller17} T.~M\"uller, M.~Gross, J.~Nov\'ak. Practical path guiding for efficient light-transport
+simulation. \emph{Computer Graphics Forum} (Proc. EGSR) 36(4), 2017.
+\bibitem{Rath20} A.~Rath, P.~Grittmann, S.~Herholz, P.~V\'evoda, P.~Slusallek, J.~K\v{r}iv\'anek. Variance-aware
+path guiding. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 39(4), 2020.
+\bibitem{Rath22} A.~Rath, P.~Grittmann, S.~Herholz, P.~Weier, P.~Slusallek. EARS: efficiency-aware Russian roulette
+and splitting. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 41(4), 2022.
+\bibitem{Veach97} E.~Veach. \emph{Robust Monte Carlo Methods for Light Transport Simulation}. PhD thesis, Stanford
+University, 1997.
+\bibitem{Veach95} E.~Veach, L.~Guibas. Optimally combining sampling techniques for Monte Carlo rendering.
+\emph{Proc. SIGGRAPH}, 1995.
+\bibitem{Vorba14} J.~Vorba, O.~Karl\'ik, M.~\v{S}ik, T.~Ritschel, J.~K\v{r}iv\'anek. On-line learning of parametric
+mixture models for light transport simulation. \emph{ACM Trans. Graph.} (Proc. SIGGRAPH) 33(4), 2014.
+\bibitem{Zwicker15} M.~Zwicker, W.~Jarosz, J.~Lehtinen, B.~Moon, R.~Ramamoorthi, F.~Rousselle, P.~Sen, C.~Soler,
+S.-E.~Yoon. Recent advances in adaptive sampling and reconstruction for Monte Carlo rendering. \emph{Computer
+Graphics Forum} 34(2), 2015.
+\end{thebibliography}
+\end{document}

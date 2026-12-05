@@ -1,0 +1,12 @@
+1. Adaptive sample counts: pooled mean vs mean of iteration estimates
+   Bernoulli(1/2), stage 2 = 4 samples after a 1, 1 sample after a 0: pooled E = 0.4250, iteration mean E = 0.5000 (truth 0.5)
+   lognormal, variance-driven counts: pooled mean            bias -0.17496 (-526.6 standard errors)
+   lognormal, variance-driven counts: mean of iteration means bias -0.00064 (-1.4 standard errors)
+2. Allocation: minimise (sum of tile variances) x (cost per iteration)
+   square-root law: closed form 32.140661, at k* 32.140661, best of 100000 perturbations 32.146756
+   300 random instances of 10 tiles against brute force over all 2^10 assignments:
+   Lagrangian scan: mean gap 0.0207%, largest 0.1559%;  fixed point (4 rounds): mean gap 18.438%, largest 645.38% (worse than the scan in 78)
+   3600 tiles (1280x720): scan in 592.4 ms, 1697 tiles bidirectional, N = 11.31
+3. Variance components of an iteration estimate X = Z + mean of k samples
+   k = 2: Var(X) 1.2957 (model 1.3000); V_e within 1.9973, half-sample 1.9973 (truth 2.0); V_Z = Var(X) - V_e / k = 0.2970 (truth 0.3)
+   k = 5: Var(X) 0.7011 (model 0.7000); V_e within 2.0021, half-sample 2.0015 (truth 2.0); V_Z = Var(X) - V_e / k = 0.3007 (truth 0.3)
