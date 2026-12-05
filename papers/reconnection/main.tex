@@ -344,8 +344,9 @@ which one, chosen uniformly, goes on past its next vertex.
 
 \section{Solving for the roots}\label{sec:solver}
 For wavelength $\lam_k$ with relative index $\eta_k$ we solve $r(s;\eta_k)=t_{\eta_k}(s)-\frac{x_1-s}{|x_1-s|}=0$ for
-$s$ on the interface, as two equations obtained by projecting $r$ onto a fixed basis orthogonal to the hero's
-refracted direction, by Newton's method started at the hero's root.
+$s$ on the interface, as two equations obtained by projecting $r$ onto a basis across the direction from the start
+point of the solve to $x_1$, by Newton's method started at a given surface point: the hero's root for the first
+solve, a root of the anchored family for the others (Section~\ref{sec:closure}).
 \begin{proposition}[Existence, uniqueness, convergence]\label{prop:newton}
 Let $s_0$ be a root for $\eta_0$ with nonsingular Jacobian $J=\partial r/\partial s$, that is $\Gamma\neq0$. Then
 there are a neighbourhood of $\eta_0$ and a unique $C^1$ curve $s(\eta)$ of roots through $s_0$, with
@@ -369,8 +370,8 @@ its tolerance in a third of the samples.
 We implemented the method in the offline renderer of SpectralGI, a spectral GPU path tracer (OptiX, $C=4$) whose
 adaptive integrator assigns to every image tile either guided path tracing or a bidirectional estimator. Path-traced
 tiles reconnect; the rest of the image keeps the collapse, and lanes whose film point falls outside the
-reconnecting pixels are dropped, the same rule as at the image border, so $q$ is the sampling density of the
-reconnecting pixels and Theorem~\ref{thm:unbiased} applies to each of them. The partition is by pixel, that is by
+filter support of the reconnecting pixels are dropped, the same rule as at the image border, so $q$ is the sampling
+density of the reconnecting pixels and Theorem~\ref{thm:unbiased} applies to each of them. The partition is by pixel, that is by
 measurement, not by film region: a pixel is estimated either entirely by its own collapsed samples or entirely by
 reconnected lanes that land in its filter support, so nothing is counted twice or left out where filters overlap.
 \begin{itemize}
@@ -378,7 +379,9 @@ reconnected lanes that land in its filter support, so nothing is counted twice o
 records the interface point and continues with a wavelength-independent throughput; its free flight samples the
 uniform mixture of the lanes.
 \item \emph{Resolve.} At the next scattering vertex the roots are solved and tested (the hero's own root is polished first, then six solves of the anchored test), film points,
-Jacobians and densities are evaluated per lane, and the path continues with the per-lane weights $C\,G_m/Z'$. The
+Jacobians and densities are evaluated per lane, and the path continues with the per-lane weights $C\,G_m/Z'$ (the
+factor $C$ cancels the $1/C$ of the renderer's average over the packet when the lanes are accumulated into RGB, which
+gives the $G_m/(p_\Lambda(\lam_m)Z)$ of (\ref{eq:estimator})). The
 scattering function at $x_1$ is evaluated per lane with its own direction; photon merges and connections at $x_1$
 do the same.
 \item \emph{Validate and splat.} After the sample, two visibility rays per lane implement
