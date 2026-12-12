@@ -20,17 +20,20 @@ separated paths of a wavelength packet and maps them back onto one, so that the 
 
 **Adaptive estimator selection.** An offline integrator that gives every 16x16 pixel tile the estimator that
 measures best for it (guided path tracing with photon-owned caustics, or a guided bidirectional estimator) and
-allocates samples per pixel and light paths by measured variance and cost. The image is the average of
-per-iteration estimates, which stays unbiased (or consistent, with merging) whatever the adaptation decides; the
-allocation minimises error x cost, with a closed-form square-root law for the sample counts and a Lagrangian scan
-that finds the global optimum over the tile modes.
+allocates samples per pixel and light paths by measured variance and cost. At a fixed iteration count, averaging
+conditionally unbiased estimates preserves unbiasedness. Photon merging instead uses shrinking kernels and
+has finite-sample bias. The paper derives a square-root law and a one-dimensional multiplier search under
+its cost model. The renderer defaults to a fixed-point update with hysteresis; the finite scan is optional.
 
 ## December 12 implementation update
 
 Both PDFs retain their original experiments and include a dated addendum. The Adaptive addendum describes
-camera-beam gathering for underwater caustics, the sampling policy and new paired-seed measurements.
+why a shared wavelength sequence can invalidate the conditional-mean argument, camera-beam gathering for
+underwater caustics and a cross-surface photon leak found with independent references.
 The reconnection addendum separates these results from the air-to-water camera-chain estimator and clarifies
-what can be inferred from a dispersion toggle. See the [protocol](bench/reef.md) and [numerical results](bench/results/reef.csv).
+what can be inferred from a dispersion toggle. See the [protocol](bench/reef.md), [paired reef results](bench/results/reef.csv)
+and [noon control and references](bench/results/noon.csv). The new reef measurements supersede the first set:
+both arms now use the same geometric surface test. Paired differences measure repeatability, not absolute error.
 The GPU photo estimator and the in-game frame-time controller have different objectives.
 
 ## Layout
@@ -38,8 +41,8 @@ The GPU photo estimator and the in-game frame-time controller have different obj
 - `papers/` LaTeX sources and PDFs. Build with any TeX distribution, e.g. `tectonic papers/reconnection/main.tex`.
 - `reference/` two self-contained C++17 programs (no dependencies) that implement the methods on canonical problems
   and check the papers' statements numerically. `sh reference/build.sh`, then `./recon_ref`, `./adaptive_ref`.
-- `bench/` the benchmark programs for the production implementation (headless Java programs that drive the
-  SpectralGI renderer on procedural test scenes) and `bench/results/` with the outputs the papers quote.
+- `bench/` the headless Java benchmarks on procedural scenes, the reducer for private water captures
+  and `bench/results/` with the outputs the papers quote.
 - `SUBMISSION.md` notes on where and how the papers could be submitted.
 
 ## Reproducing the numbers

@@ -159,7 +159,7 @@ with it $p_m=p_{\lam_m}(x_1)$, $G_m$, $\rho_m=\rho_{\lam_m}(x_1)$ and the direct
 \boxed{\ \widehat{I}_j=\sum_{\text{hero samples}}\ \sum_{m=0}^{C-1}
 \frac{f_j(p_m)\,W_j(\lam_m)\,G_m\,\widehat{S}_m}{p_\Lambda(\lam_m)\,Z},\qquad Z=\sum_{k=0}^{C-1}\rho_k\ }
 \end{equation}
-where $\widehat{S}_m$ is an unbiased estimate of $S_{\lam_m}(x_1)$ obtained from one shared continuation of the path
+Here $\widehat{S}_m$ estimates $S_{\lam_m}(x_1)$ without bias from a shared continuation
 (Lemma~\ref{lem:suffix}). Lane $m$ deposits at its own film point $p_m$.
 
 \begin{theorem}[Unbiasedness]\label{thm:unbiased}
@@ -254,9 +254,9 @@ last bits, Newton's method can end in different roots near the boundary of a bas
 counts such events.
 
 \begin{theorem}[Unbiasedness with several roots]\label{thm:families}
-Let every sample apply (\ref{eq:estimator}) over the lanes of its family if the closure test accepts, with
-$\rho_k$ evaluated at the family's roots, and the hero-only estimate $F_j(\lam_0,x_1)/(p_\Lambda(\lam_0)\rho_0)$
-otherwise. Then $\E[\widehat I_j]=I_j$.
+For each accepted family apply (\ref{eq:estimator}) over its lanes, evaluating $\rho_k$ at the family roots.
+On rejection use only the hero, with estimate $F_j(\lam_0,x_1)/(p_\Lambda(\lam_0)\rho_0)$.
+Then $\E[\widehat I_j]=I_j$.
 \end{theorem}
 \begin{proof}
 Index paths by $y=(\lam,r,x_1)$ with $r$ a root, and let $c(y)\in\{0,1\}$ be the verdict of
@@ -419,14 +419,15 @@ $8\times$ dispersion, waves & $95.44\%$ & $5.83$ & $4.04$ & $3.03$ & $0.999$ \ta
 $8\times$ dispersion, $4\times$ waves & $46.74\%$ & $3.75$ & $3.08$ & $1.49$ & $1.009$ \tabularnewline\bottomrule
 \end{tabular}
 \caption{Reference implementation, $256\times144$ pixels, $C=4$, anchored closure. The image totals of the three
-channels agree with the reference within $2.0$ standard errors in every row; their standard errors are taken from
+channels agree with the reference within $2.04$ standard errors in every row; their standard errors are taken from
 the spread of per-iteration totals, which includes the covariance between pixels that splatting creates.}\label{tab:reference}
 \end{table}
 The variance ratio exceeds $C$ for water, whose spectral factor is smooth (Remark~\ref{rem:variance}). With an
 exaggerated dispersion the lanes are four pixels apart, some leave the film, and their share of the weight is lost;
-with steep waves half of the samples sit near folds, fail the closure test and fall back to the collapse. The
-estimator stays unbiased throughout. The test of every ordered pair gives the same variance ratios with $11.9$
-solves per sample instead of $5.96$. \emph{Hero rotation:} for every accepted sample the family was rebuilt with
+with steep waves about half of the samples fail the closure test and fall back to the collapse. Unbiasedness
+requires a common verdict for every hero in a family. Testing every ordered pair gives similar variance ratios,
+with $11.9$ solves per sample instead of $5.96$ for water with waves.
+\emph{Hero rotation:} in separate runs, for each accepted sample the family was rebuilt with
 each other member as the hero; in the water scene all $7.0$ million rebuilt families were accepted and identical,
 and in the extreme last row $60$ of $6.6$ million differed, the rounding effect described after
 Lemma~\ref{lem:verdict}. The scene is deliberately cheap ($30$\,ns per path), so the solves dominate its run time

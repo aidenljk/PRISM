@@ -7,19 +7,21 @@ A camera path enters water and reaches its first scattering point. For an eligib
 
 A tile can switch technique between iterations. The film domain for an iteration must be fixed before its samples are drawn. Pixels outside the reconnection set keep the ordinary estimator. Within it, the even and odd half-images used to estimate sampling variance must include both the local contributions and the incoming splats.
 
+In a repeat of the CPU reference test (unit dispersion and wave scales, 1024 samples per pixel, independent 8192-sample reference), relative variance per sample was $3.76619$ for collapse and $0.88147$ for reconnection. The fraction reconnected was $98.99\%$. The variance ratio of $4.27$ did not pay for the measured $11.31$ cost ratio in this solver: relative efficiency was $0.38$. This timing is implementation-specific; it is not a GPU result.
+
 \subsubsection*{Camera in water}
 For the direct in-scattering term, the camera reaches the water collision without crossing a refractive interface. The refracted sunlight reaches that collision from the light side. A camera-chain Newton solve does not supply the missing light subpath. In the updated consistent integrator, path-traced tiles gather water collision photons around a straight viewing segment. The photon throughput retains the active spectral lanes.
 
 The surface kernel, medium kernel and camera beam assign different paths. The beam has a finite radius and can blur spatial detail. Its contribution belongs to the consistent estimator. The unbiasedness result for a validated reconnection family does not remove this kernel bias.
 
 \subsubsection*{What the reef experiment measures}
-In paired raw GPU renders of a 480 by 270 underwater view, the statistic below measures variation between seeds. Each row compares camera strategies at the same time budget. The implementation also changes the photon allocation and the initial medium radius. Neither row is an ablation of the wavelength reconnection algorithm.
+In paired raw GPU renders of a $480\times270$ underwater view, the statistic below measures variation between seeds. Each row compares camera strategies at the same time budget. Both arms reject photons from other surface planes. The beam arm also changes the photon allocation and the initial medium radius. Neither row is an ablation of wavelength reconnection.
 
-\begin{center}\small\begin{tabular}{@{}lrrrr@{}}\toprule
+\begin{center}\begin{tabular}{@{}lrrrr@{}}\toprule
 Water dispersion & Control & Beam & Pair change & Mean Y change \\\midrule
-Off, 22 s & 0.13995 & 0.02798 & -80.0\% & -0.38\% \\
-On, 18 s & 0.39566 & 0.06384 & -83.9\% & +0.58\% \\
+Off, 22 s & 0.14791 & 0.03022 & $-79.6\%$ & $-0.36\%$ \\
+On, 18 s & 0.34392 & 0.07086 & $-79.4\%$ & $+0.27\%$ \\
 \bottomrule\end{tabular}\end{center}
-The two rows have different time budgets. The second uses one seed pair. They do not identify the cost of dispersion or provide evidence for a speedup of PRISM. A clean reconnection experiment requires a camera above the water, the same dispersion and film parameters, identical budgets and an explicit reconnection toggle.
+The two rows have different time budgets. The first uses two independent seed pairs and the second uses one. They do not identify the cost of dispersion or provide evidence for a speedup of PRISM. A clean reconnection experiment requires a camera above the water, the same dispersion and film parameters, identical budgets and an explicit reconnection toggle.
 
-The original reconnection tables are unchanged. The companion Adaptive note describes the new estimator. Results, a snapshot checksum and the exact image statistic are recorded in bench/reef.md and bench/results/reef.csv.
+The original reconnection tables are unchanged. The companion Adaptive note describes the new estimator and a case where a shared surface-kernel error survived paired tests. The protocol, checksums and raw-image statistic are in \texttt{bench/reef.md}; the summaries are \texttt{bench/results/reef.csv} and \texttt{bench/results/noon.csv}.

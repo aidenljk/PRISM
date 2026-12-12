@@ -1,24 +1,43 @@
 \section*{Implementation update, 12 December 2026}
+\subsection*{When the fixed-count argument applies}
+In non-merging Adaptive, a tile may switch from camera samples to a bidirectional estimate after a
+measuring pass. A single random shift of a regular wavelength sequence is not enough for
+Theorem~\ref{thm:martingale}: the previous packet can predict the next one. The revised GPU code uses
+a separate counter-based draw for the shared BPT packet on every such pass, including measurements.
+The two subpaths must agree on this packet. The argument models the pseudorandom draws as independent;
+a numerical test of the sampler is not a proof of independence.
+
+The queue now distinguishes the random-stream index from the image count. At a cold start the first
+twenty passes contribute zero image estimates, even for a one-iteration request. A resumed photo keeps
+the sums and indices but learns its guides again. Neither the fixed-count result nor the bound in
+Proposition~\ref{prop:radius} proves a rate for a timed render, a correlated sequence of merging
+packets, or a kernel truncated by a boundary.
+
 \subsection*{A camera beam for underwater caustics}
-This update supersedes the future-work statement on direct underwater scattering. The original experiments above describe the earlier renderer. The new estimator applies to path-traced tiles of the consistent GPU mode when the camera is in scattering water. It leaves the fixed-iteration unbiased mode unchanged.
+The original experiments above describe the earlier renderer. The new estimator applies to path-traced tiles of the consistent GPU mode when the camera is in scattering water. The non-merging mode never uses this kernel.
 
 \subsubsection*{Which paths are reassigned?}
 Consider a camera segment in water, one medium collision, a specular chain and a small light. Near the camera, point-to-camera connections have an inverse-square geometry term. Balancing them against path tracing leaves rare, bright phase samples. We instead gather pure caustic water photons on the straight segment before sampling a camera collision. Both previous contributions are suppressed for that class, including on empty queries.
 
 \subsubsection*{Long-beam estimate and bounded work}
-Let t be the projected distance to a photon and d its perpendicular distance to the ray. Keep 0 $\leq$ t $<$ L and d $\leq$ r. With N emitted paths, transmittance T, phase function p and collision-weighted photon flux F, the spectral contribution before camera throughput is
+Let $t$ be the projected distance to a photon and $d$ its perpendicular distance to the ray. Keep $0\leq t<L$ and $d\leq r$. With $N$ emitted paths, transmittance $T$, phase function $p$ and collision-weighted photon flux $F$, the spectral contribution before camera throughput is
 
-\[\widehat L={M\over Q\,N\pi r^2}\sum_{i\in S} T(t_i)\,p_i F_i .\]
-The photon density already includes scattering. No second scattering coefficient is needed. For volume radius R, split the segment into M = ceil(L/R) slices and set r = sqrt(3) R / 2. Each cylinder fits the radius-R sphere about its midpoint. Eight cells of side 2R suffice. A uniform offset selects Q = min(4,M) systematic samples with inclusion probability Q/M. The inverse probability corrects slice sampling, while finite kernel bias remains.
+\[\widehat L=\frac{M}{Q\,N\pi r^2}\sum_{i\in S} T(t_i)\,p_i F_i .\]
+The photon density already includes scattering. No second scattering coefficient is needed. For volume radius $R$, split the segment into $M=\lceil L/R\rceil$ slices and set $r=\sqrt{3}R/2$. Each cylinder fits the radius-$R$ sphere about its midpoint. Eight cells of side $2R$ suffice. A uniform offset selects $Q=\min(4,M)$ slices systematically, with inclusion probability $Q/M$. The sum runs over photons in the selected slices. The inverse probability corrects slice sampling, not finite kernel bias.
 
 \subsubsection*{Paired runs on one reef}
-RTX 5060 Laptop GPU, 480 by 270, raw linear RGB. The control uses the earlier camera strategy with the shared grid fixes. The new setting also raises the underwater photon floor and the small-radius kernel. Values are mean paired relative squared differences as defined in bench/reef.md, averaged over two seed pairs with dispersion off and one with it on.
+RTX 5060 Laptop GPU, $480\times270$, raw linear RGB. Both arms include the grid and surface fixes. The beam arm also raises the underwater photon floor and widens small initial medium kernels. Values are mean paired relative squared differences as defined in \texttt{bench/reef.md}, averaged over two seed pairs with dispersion off and one with it on.
 
-\begin{center}\small\begin{tabular}{@{}lrrrr@{}}\toprule
+\begin{center}\begin{tabular}{@{}lrrrr@{}}\toprule
 Water dispersion & Control & Beam & Pair change & Mean Y change \\\midrule
-Off, 22 s & 0.13995 & 0.02798 & -80.0\% & -0.38\% \\
-On, 18 s & 0.39566 & 0.06384 & -83.9\% & +0.58\% \\
+Off, 22 s & 0.14791 & 0.03022 & $-79.6\%$ & $-0.36\%$ \\
+On, 18 s & 0.34392 & 0.07086 & $-79.4\%$ & $+0.27\%$ \\
 \bottomrule\end{tabular}\end{center}
-Across twelve image regions, mean luminance changed by -3.3\% to +0.9\% with dispersion off and -1.5\% to +4.6\% with it on. This is a repeatability test on a tuning scene. The same bias can survive both seeds. The experiment cannot establish absolute error, general speedup, or a guarantee at a wall-clock stopping time.
+Across twelve regions, mean luminance changed by $-2.6\%$ to $+0.5\%$ with dispersion off and $-2.5\%$ to $+3.8\%$ with it on. This is a repeatability test on a tuning scene. Shared bias cancels in the difference. It establishes neither absolute error nor a guarantee at a wall-clock stopping time.
 
-The estimator follows the camera-beam and photon-point construction of Krivanek et al. (2014), cited above. The capped slice sampling, ownership rule and budget policy are implementation choices.
+\subsubsection*{A failure that paired differences missed}
+On a second camera facing submerged steps at noon, a 3D distance test admitted photons from a tread on the riser. The conversion from incident flux to radiance then divided by a near-zero cosine on the wrong plane. Disabling the beam did not cure this leak. For the planar geometry of this renderer we now require, in addition to the radius test, $|n_x\cdot n_p|>0.9999$ and $|n_x\cdot(p-x)|<10^{-3}$ blocks. Here $x$ is the receiver, $p$ the photon and both normals are geometric. Opposite orientations are permitted for transmission. This is not boundary renormalisation: the finite disk can still lose support at an edge.
+
+Two 22 s beam runs per version gave mean luminance $0.88115$ before and $0.57702$ after the correction. Three independent PT runs pooled by sample count gave $0.579575$; an independent 90 s BPT run gave $0.58228$. In the affected region (row 2, column 4), the old, corrected and pooled PT means were $2.0765$, $0.4497$ and $0.4454$. The corrected control and beam paired errors were $0.00874$ and $0.00430$; the beam's twelve regional means differed from pooled PT by $-3.3\%$ to $+1.3\%$. The references are noisy, not ground truth. See \texttt{bench/results/noon.csv}.
+
+The beam follows the camera-beam and photon-point construction of K\v{r}iv\'anek et al.~\cite{Krivanek14}. The slice cap, ownership and budget rules are implementation choices.
