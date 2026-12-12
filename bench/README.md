@@ -6,7 +6,7 @@ noise. Requirements: Windows, an NVIDIA RTX GPU, JDK 21+, and the SpectralGI jar
 Run them from an empty directory; set both paths to absolute paths. System properties go before the source file.
 
 ```powershell
-$jar = "D:\src\SpectralGI\build\libs\spectralgi-0.1.0.jar"
+$jar = "D:\src\SpectralGI\build\libs\spectralgi-0.2.0.jar"
 $prism = "D:\src\PRISM"
 # Adaptive paper, Table 1: room / pool from above / pool under water; PT, BPT, VCM, Adaptive (consistent, unbiased)
 java --enable-native-access=ALL-UNNAMED -cp $jar '-Dscene=room' '-Dms=15000' "$prism\bench\AdaptiveTest.java"
