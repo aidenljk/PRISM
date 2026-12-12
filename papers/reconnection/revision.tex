@@ -1,0 +1,25 @@
+\section*{Implementation update, 12 December 2026}
+\subsection*{Where the wavelength packet survives}
+This note distinguishes two sources of noise in water. The reconnection construction in the main text applies to an air-to-water camera chain. A camera already below the surface encounters a different sampling problem. This distinction determines which measurements can support a claim about PRISM.
+
+\subsubsection*{Air to water}
+A camera path enters water and reaches its first scattering point. For an eligible chain, the implementation seeks a refracted path to that point for each wavelength. The reconstructed film locations can differ. Only hero choices supported by the active pixel filters and the current reconnection tiles enter the balance denominator. The same film shift must be used in ray generation, density evaluation and splatting.
+
+A tile can switch technique between iterations. The film domain for an iteration must be fixed before its samples are drawn. Pixels outside the reconnection set keep the ordinary estimator. Within it, the even and odd half-images used to estimate sampling variance must include both the local contributions and the incoming splats.
+
+\subsubsection*{Camera in water}
+For the direct in-scattering term, the camera reaches the water collision without crossing a refractive interface. The refracted sunlight reaches that collision from the light side. A camera-chain Newton solve does not supply the missing light subpath. In the updated consistent integrator, path-traced tiles gather water collision photons around a straight viewing segment. The photon throughput retains the active spectral lanes.
+
+The surface kernel, medium kernel and camera beam assign different paths. The beam has a finite radius and can blur spatial detail. Its contribution belongs to the consistent estimator. The unbiasedness result for a validated reconnection family does not remove this kernel bias.
+
+\subsubsection*{What the reef experiment measures}
+In paired raw GPU renders of a 480 by 270 underwater view, the statistic below measures variation between seeds. Each row compares camera strategies at the same time budget. The implementation also changes the photon allocation and the initial medium radius. Neither row is an ablation of the wavelength reconnection algorithm.
+
+\begin{center}\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Water dispersion & Control & Beam & Pair change & Mean Y change \\\midrule
+Off, 22 s & 0.13995 & 0.02798 & -80.0\% & -0.38\% \\
+On, 18 s & 0.39566 & 0.06384 & -83.9\% & +0.58\% \\
+\bottomrule\end{tabular}\end{center}
+The two rows have different time budgets. The second uses one seed pair. They do not identify the cost of dispersion or provide evidence for a speedup of PRISM. A clean reconnection experiment requires a camera above the water, the same dispersion and film parameters, identical budgets and an explicit reconnection toggle.
+
+The original reconnection tables are unchanged. The companion Adaptive note describes the new estimator. Results, a snapshot checksum and the exact image statistic are recorded in bench/reef.md and bench/results/reef.csv.

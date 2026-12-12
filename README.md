@@ -25,6 +25,14 @@ per-iteration estimates, which stays unbiased (or consistent, with merging) what
 allocation minimises error x cost, with a closed-form square-root law for the sample counts and a Lagrangian scan
 that finds the global optimum over the tile modes.
 
+## December 12 implementation update
+
+Both PDFs retain their original experiments and include a dated addendum. The Adaptive addendum describes
+camera-beam gathering for underwater caustics, the sampling policy and new paired-seed measurements.
+The reconnection addendum separates these results from the air-to-water camera-chain estimator and clarifies
+what can be inferred from a dispersion toggle. See the [protocol](bench/reef.md) and [numerical results](bench/results/reef.csv).
+The GPU photo estimator and the in-game frame-time controller have different objectives.
+
 ## Layout
 
 - `papers/` LaTeX sources and PDFs. Build with any TeX distribution, e.g. `tectonic papers/reconnection/main.tex`.

@@ -1,0 +1,24 @@
+\section*{Implementation update, 12 December 2026}
+\subsection*{A camera beam for underwater caustics}
+This update supersedes the future-work statement on direct underwater scattering. The original experiments above describe the earlier renderer. The new estimator applies to path-traced tiles of the consistent GPU mode when the camera is in scattering water. It leaves the fixed-iteration unbiased mode unchanged.
+
+\subsubsection*{Which paths are reassigned?}
+Consider a camera segment in water, one medium collision, a specular chain and a small light. Near the camera, point-to-camera connections have an inverse-square geometry term. Balancing them against path tracing leaves rare, bright phase samples. We instead gather pure caustic water photons on the straight segment before sampling a camera collision. Both previous contributions are suppressed for that class, including on empty queries.
+
+\subsubsection*{Long-beam estimate and bounded work}
+Let t be the projected distance to a photon and d its perpendicular distance to the ray. Keep 0 $\leq$ t $<$ L and d $\leq$ r. With N emitted paths, transmittance T, phase function p and collision-weighted photon flux F, the spectral contribution before camera throughput is
+
+\[\widehat L={M\over Q\,N\pi r^2}\sum_{i\in S} T(t_i)\,p_i F_i .\]
+The photon density already includes scattering. No second scattering coefficient is needed. For volume radius R, split the segment into M = ceil(L/R) slices and set r = sqrt(3) R / 2. Each cylinder fits the radius-R sphere about its midpoint. Eight cells of side 2R suffice. A uniform offset selects Q = min(4,M) systematic samples with inclusion probability Q/M. The inverse probability corrects slice sampling, while finite kernel bias remains.
+
+\subsubsection*{Paired runs on one reef}
+RTX 5060 Laptop GPU, 480 by 270, raw linear RGB. The control uses the earlier camera strategy with the shared grid fixes. The new setting also raises the underwater photon floor and the small-radius kernel. Values are mean paired relative squared differences as defined in bench/reef.md, averaged over two seed pairs with dispersion off and one with it on.
+
+\begin{center}\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Water dispersion & Control & Beam & Pair change & Mean Y change \\\midrule
+Off, 22 s & 0.13995 & 0.02798 & -80.0\% & -0.38\% \\
+On, 18 s & 0.39566 & 0.06384 & -83.9\% & +0.58\% \\
+\bottomrule\end{tabular}\end{center}
+Across twelve image regions, mean luminance changed by -3.3\% to +0.9\% with dispersion off and -1.5\% to +4.6\% with it on. This is a repeatability test on a tuning scene. The same bias can survive both seeds. The experiment cannot establish absolute error, general speedup, or a guarantee at a wall-clock stopping time.
+
+The estimator follows the camera-beam and photon-point construction of Krivanek et al. (2014), cited above. The capped slice sampling, ownership rule and budget policy are implementation choices.
