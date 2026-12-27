@@ -11,9 +11,9 @@ Papers, reference implementations and benchmarks for two light transport methods
 **PRISM (wavelength reconnection).** Hero wavelength spectral sampling loses all but one wavelength of a path at a
 dispersive refraction. For a camera path whose first scattering vertex lies behind a dispersive interface, the
 other wavelengths are reconnected to that vertex through their own refracted paths (Newton's method), weighted by
-the balance heuristic over the choice of the hero wavelength and splatted at their own film points. The estimator is
-unbiased, including near caustic folds, where a closure test through a canonical anchor wavelength decides between
-reconnection and the usual collapse.
+the balance heuristic over the choice of the hero wavelength and splatted at their own film points. The proof assumes every hero in a family makes
+the same choice between reconnection and collapse. The closure test uses a common anchor wavelength near caustic
+folds. Finite-precision implementations can disagree, so the mathematical result alone cannot certify a renderer.
 
 The name is the method: a prism separates white light into its wavelengths, each on its own path; PRISM takes the
 separated paths of a wavelength packet and maps them back onto one, so that the packet can go on together.
@@ -24,6 +24,14 @@ allocates samples per pixel and light paths by measured variance and cost. At a 
 conditionally unbiased estimates preserves unbiasedness. Photon merging instead uses shrinking kernels and
 has finite-sample bias. The paper derives a square-root law and a one-dimensional multiplier search under
 its cost model. The renderer defaults to a fixed-point update with hysteresis; the finite scan is optional.
+
+## SpectralGI 0.5.0 measurements
+
+[Five cameras, eight paired seeds per camera](bench/results/v0.5.0) compare wavelength reconnection at 1080p.
+All five views took longer per pass. Two had lower estimated full-frame work after accounting for the noise
+change. On the lake, the water colour benefited even though the frame as a whole cost more.
+The [audit script](bench/check_release.py) checks the numbers with Python's standard library.
+The [production harnesses](bench) also run directly against the 0.5.0 JAR.
 
 ## December 12 implementation update
 

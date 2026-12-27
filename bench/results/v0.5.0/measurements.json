@@ -1,0 +1,348 @@
+{
+  "format": "SpectralGI reconnection comparison, force PT, 1920x1080, 24 passes of 1 sample, median GPU time, ratios enabled over disabled, paired bootstrap for work",
+  "release_jar_sha256": "2cc27a17b9120e7a569bd146cb1c8f22e98a45bcea0eb465682eaf268cca3966",
+  "pilot_plan_sha256": "b033588cefa6fa89064a815e84c6d24876407de0f576a3cde3044b0931c33168",
+  "seeds": [
+    7551784,
+    8410277,
+    8905150,
+    8949019,
+    9562317,
+    9565764,
+    10345595,
+    10497551
+  ],
+  "display": {
+    "seed": 8410277,
+    "order": [
+      "off",
+      "on"
+    ],
+    "origin": "top-left, px",
+    "size": [
+      560,
+      315
+    ],
+    "transform": "Per channel, u=max(0,scale*linear), sRGB(u/(1+u)). Measurements retain signed values."
+  },
+  "views": {
+    "coast-113400": {
+      "ratio": {
+        "frame": {
+          "time": 1.6356977953537204,
+          "variance": 0.030684607510275602,
+          "work": 0.05019074485585202,
+          "ci": [
+            0.015189295571737838,
+            0.2233946529222128
+          ],
+          "loo": [
+            0.03069797463508537,
+            0.18455371027996387
+          ],
+          "use": 1,
+          "cost_seconds": 23.84543834,
+          "break_even_seconds": null
+        },
+        "water": {
+          "time": 1.6356977953537204,
+          "variance": 0.030051239526304768,
+          "work": 0.04915474624082329,
+          "ci": [
+            0.014768114797212937,
+            0.21961986762429841
+          ],
+          "loo": [
+            0.0297782269155542,
+            0.18110728803092846
+          ],
+          "use": 1,
+          "cost_seconds": 23.84543834,
+          "break_even_seconds": null
+        },
+        "colour": {
+          "time": 1.6356977953537204,
+          "variance": 0.019596338481304428,
+          "work": 0.03205368765087493,
+          "ci": [
+            0.01595438830896987,
+            0.08562709193988782
+          ],
+          "loo": [
+            0.028852415903116903,
+            0.06448858229575573
+          ],
+          "use": 1,
+          "cost_seconds": 23.84543834,
+          "break_even_seconds": null
+        }
+      },
+      "scale": 2.5,
+      "crop": [
+        1038,
+        92
+      ],
+      "proof": "9137eafdbfd0c1f2d9515bdbb935e2f5fcbb6992b85b85ce9a90d9735a1a0893",
+      "prism-coast-before.webp": "37c4b4124d1cf9b07fcaf21fec5b238cec8ed8563ef7b1edfaf99a38914f9e47",
+      "prism-coast-after.webp": "152c217f5bc3571a1325681b45257c95ad3f53eeef5a0aca31f2f9ed51e4b0ec",
+      "frame_unweighted": 0.2372583177505231,
+      "mean_y_change": -0.0002917134521346849
+    },
+    "ramp": {
+      "ratio": {
+        "frame": {
+          "time": 1.4559439852494869,
+          "variance": 0.7086875331723187,
+          "work": 1.0318093513435336,
+          "ci": [
+            0.8597948450638813,
+            1.2165396735586136
+          ],
+          "loo": [
+            0.9773529636508327,
+            1.1476071773189067
+          ],
+          "use": 0,
+          "cost_seconds": 22.3358723,
+          "break_even_seconds": 724.5153055986491
+        },
+        "water": {
+          "time": 1.4559439852494869,
+          "variance": 0.705920456965896,
+          "work": 1.0277806433840655,
+          "ci": [
+            0.8547992398770565,
+            1.2140751975488788
+          ],
+          "loo": [
+            0.9727935987350358,
+            1.1444231879133526
+          ],
+          "use": 0,
+          "cost_seconds": 22.3358723,
+          "break_even_seconds": 826.3443321188784
+        },
+        "colour": {
+          "time": 1.4559439852494869,
+          "variance": 0.7136966815623229,
+          "work": 1.0391023908131825,
+          "ci": [
+            0.8858238421956551,
+            1.2034560805910934
+          ],
+          "loo": [
+            0.9834718148944691,
+            1.1315749539063085
+          ],
+          "use": 1,
+          "cost_seconds": 22.3358723,
+          "break_even_seconds": null
+        }
+      },
+      "scale": 0.8,
+      "crop": [
+        210,
+        60
+      ],
+      "proof": "0ae581403d4eb55cd5a959ce235a0096d1b48bbe5301e5ffb7aa2d5972e92f04",
+      "prism-ramp-before.webp": "e3bfd1cd6816f608b94ae8f09799f35f8fa8356d3e44ce17418d599fe48a550c",
+      "prism-ramp-after.webp": "2ad35f23b5d2ff97b2dd89c5681ff91bdb1ffadd8523ee72941abe9306a29159",
+      "frame_unweighted": 1.4402410193597985,
+      "mean_y_change": 1.1713837998322865e-05
+    },
+    "lake": {
+      "ratio": {
+        "frame": {
+          "time": 1.1637067679437387,
+          "variance": 0.9836504875513913,
+          "work": 1.1446807296547123,
+          "ci": [
+            1.1088217810488226,
+            1.1832767841011749
+          ],
+          "loo": [
+            1.122843228579025,
+            1.1541204157167824
+          ],
+          "use": 0,
+          "cost_seconds": 16.86056486,
+          "break_even_seconds": 133.39691977221648
+        },
+        "water": {
+          "time": 1.1637067679437387,
+          "variance": 0.6666471847000361,
+          "work": 0.7757818406660717,
+          "ci": [
+            0.7173472662684075,
+            0.842135856681053
+          ],
+          "loo": [
+            0.7365493716871633,
+            0.7949835748011785
+          ],
+          "use": 1,
+          "cost_seconds": 16.86056486,
+          "break_even_seconds": null
+        },
+        "colour": {
+          "time": 1.1637067679437387,
+          "variance": 0.35473182351864374,
+          "work": 0.41280382383366965,
+          "ci": [
+            0.32471741810001054,
+            0.49517314372443183
+          ],
+          "loo": [
+            0.3759952597200861,
+            0.43576130360981796
+          ],
+          "use": 1,
+          "cost_seconds": 16.86056486,
+          "break_even_seconds": null
+        }
+      },
+      "scale": 3.5,
+      "crop": [
+        592,
+        546
+      ],
+      "proof": "5ef62d669ea3f4e4703615f06a76200d850ff4787c2176c697b3438e1d183a91",
+      "frame_unweighted": 1.158686234514515,
+      "mean_y_change": -3.121252687224633e-05
+    },
+    "sea": {
+      "ratio": {
+        "frame": {
+          "time": 1.2612831692699291,
+          "variance": 1.0112394574931254,
+          "work": 1.275459307837733,
+          "ci": [
+            0.9885887855982249,
+            1.2948723196823795
+          ],
+          "loo": [
+            1.2673885681346726,
+            1.282714234166304
+          ],
+          "use": 0,
+          "cost_seconds": 21.16920307,
+          "break_even_seconds": 98.01976672011382
+        },
+        "water": {
+          "time": 1.2612831692699291,
+          "variance": 1.0082214368177287,
+          "work": 1.2716527291553463,
+          "ci": [
+            0.9878042932148006,
+            1.3131321968087846
+          ],
+          "loo": [
+            1.2551985619767652,
+            1.2815670997846518
+          ],
+          "use": 0,
+          "cost_seconds": 21.16920307,
+          "break_even_seconds": 99.09664792145315
+        },
+        "colour": {
+          "time": 1.2612831692699291,
+          "variance": 0.9104266734230436,
+          "work": 1.1483058400428952,
+          "ci": [
+            0.9106055142964646,
+            1.20657913480934
+          ],
+          "loo": [
+            1.1377644996720804,
+            1.1763776158315196
+          ],
+          "use": 0,
+          "cost_seconds": 21.16920307,
+          "break_even_seconds": 163.90938824326855
+        }
+      },
+      "scale": 1.0,
+      "crop": [
+        110,
+        374
+      ],
+      "proof": "5b2ac776c08e2fbf82951ff4ccffdff1ad69328a688d970d953b928ce098f234",
+      "frame_unweighted": 1.2623706077447474,
+      "mean_y_change": 8.692682532623114e-06
+    },
+    "oblique": {
+      "ratio": {
+        "frame": {
+          "time": 1.2805674807458554,
+          "variance": 0.554413109355704,
+          "work": 0.7099633987401103,
+          "ci": [
+            0.5226718613457524,
+            0.7794434237951785
+          ],
+          "loo": [
+            0.6888645656912656,
+            0.7625552520213758
+          ],
+          "use": 1,
+          "cost_seconds": 16.2612113,
+          "break_even_seconds": null
+        },
+        "water": {
+          "time": 1.2805674807458554,
+          "variance": 0.52541847849343,
+          "work": 0.672833817341652,
+          "ci": [
+            0.4959440867083585,
+            0.7402339751087051
+          ],
+          "loo": [
+            0.6532529113171827,
+            0.7239128337515683
+          ],
+          "use": 1,
+          "cost_seconds": 16.2612113,
+          "break_even_seconds": null
+        },
+        "colour": {
+          "time": 1.2805674807458554,
+          "variance": 0.4988568476153914,
+          "work": 0.6388198566036608,
+          "ci": [
+            0.47813818123848595,
+            0.6993189911690734
+          ],
+          "loo": [
+            0.6195599652820544,
+            0.6840624183860717
+          ],
+          "use": 1,
+          "cost_seconds": 16.2612113,
+          "break_even_seconds": null
+        }
+      },
+      "scale": 0.8,
+      "crop": [
+        484,
+        326
+      ],
+      "proof": "671563a3e31105b4edd055455b003782b0d37ff5b26794755469b583a9da3cd2",
+      "prism-oblique-before.webp": "f31a3d7ed02e14c6b0ac66d117101f3fb711ebf2ca1bdb4ff40aac35bda4a6dd",
+      "prism-oblique-after.webp": "65b63af7c10422ade9c65893af5c8413f227a7b7ed4b7418f390089db2dcc72e",
+      "frame_unweighted": 1.1235678904764086,
+      "mean_y_change": 1.528533591652065e-05
+    }
+  },
+  "glossary": {
+    "time": "ratio of median GPU milliseconds per image",
+    "variance": "normalised sample variance over eight seeds in signed linear RGB or chroma. Weight = 1 / (0.04 + max(0, Y_ref))^2 where Y_ref comes from two other films",
+    "work": "time x variance",
+    "ci": "paired bootstrap interval for work, descriptive only",
+    "loo": "range leaving out one seed pair, including timing",
+    "use": "setting fixed in the pilot. 1 = reconnect enabled",
+    "cost_seconds": "estimated pilot GPU seconds",
+    "break_even_seconds": "estimated always-on seconds to repay pilot, null if no saving",
+    "frame_unweighted": "whole-frame RGB work with uniform weights",
+    "mean_y_change": "mean luminance difference relative to disabled"
+  }
+}
